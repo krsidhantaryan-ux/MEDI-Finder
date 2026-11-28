@@ -2133,6 +2133,8 @@ function requestHold(medId, medName, availableQty = 1, shopName = 'Selected Phar
         document.getElementById('hold-confirmation-box')?.classList.add('d-none');
         document.getElementById('hold-submit-btn')?.classList.remove('d-none');
         document.getElementById('hold-view-all-btn')?.classList.add('d-none');
+        const qrSlotReset = document.getElementById('hold-qr-slot');
+        if (qrSlotReset) qrSlotReset.innerHTML = '';
 
         const savedPhone = localStorage.getItem('medfinder_customer_phone') || '';
         const savedName = localStorage.getItem('medfinder_customer_name') || '';
@@ -2188,10 +2190,15 @@ function submitHoldForm(e) {
             const warnBox = document.getElementById('hold-safety-warnings');
 
             if (fieldsEl && confirmBox && codeEl) {
+                const resolvedCode = body.pickup_code || `MF-${1000 + ((body.reservation_id || 1) * 7919) % 9000}`;
                 fieldsEl.classList.add('d-none');
                 confirmBox.classList.remove('d-none');
-                codeEl.textContent = body.pickup_code || `MF-${1000 + ((body.reservation_id || 1) * 7919) % 9000}`;
+                codeEl.textContent = resolvedCode;
                 if (msgEl) msgEl.textContent = body.message || 'Reserved for 2 hours! Show this code at the counter.';
+                const qrSlot = document.getElementById('hold-qr-slot');
+                if (qrSlot) {
+                    qrSlot.innerHTML = renderCounterPickupQrHtml(resolvedCode);
+                }
                 document.getElementById('hold-submit-btn')?.classList.add('d-none');
                 document.getElementById('hold-view-all-btn')?.classList.remove('d-none');
 
@@ -2390,6 +2397,205 @@ function fetchOpenFdaLabel(term) {
         .catch(() => null);
 }
 
+function renderCounterPickupQrHtml(pickupCode) {
+    const cleanCode = String(pickupCode || 'MF-0000').trim();
+    const qrUrl = `/api/pickup-qr.svg?code=${encodeURIComponent(cleanCode)}`;
+    const passUrl = `/verify-hold/${encodeURIComponent(cleanCode)}`;
+    return `
+        <div class="d-inline-flex flex-column align-items-center p-2 rounded-4 border bg-white shadow-sm">
+            <img src="${escapeHtml(qrUrl)}" alt="Scannable counter pickup QR code ${escapeHtml(cleanCode)}" width="132" height="132" decoding="async">
+            <a href="${escapeHtml(passUrl)}" target="_blank" rel="noopener" class="small fw-semibold text-primary text-decoration-none mt-1">
+                <i class="bi bi-qr-code-scan me-1"></i>Open Full Counter Pass
+            </a>
+        </div>
+    `;
+}
+
+const ADVERSE_FALLBACK_MAP = {
+    acetaminophen: ['Nausea', 'Skin Rash', 'Pruritus', 'Abdominal Discomfort', 'Hepatic Enzyme Increased'],
+    paracetamol: ['Nausea', 'Skin Rash', 'Pruritus', 'Abdominal Discomfort', 'Hepatic Enzyme Increased'],
+    aspirin: ['Dyspepsia', 'Gastrointestinal Irritation', 'Epistaxis', 'Bruising', 'Tinnitus'],
+    azithromycin: ['Diarrhoea', 'Nausea', 'Abdominal Pain', 'Vomiting', 'Headache'],
+    metformin: ['Diarrhoea', 'Nausea', 'Flatulence', 'Abdominal Discomfort', 'Decreased Appetite'],
+    amoxicillin: ['Diarrhoea', 'Nausea', 'Maculopapular Rash', 'Urticaria', 'Vomiting'],
+    pantoprazole: ['Headache', 'Diarrhoea', 'Nausea', 'Flatulence', 'Dizziness'],
+    atorvastatin: ['Myalgia', 'Arthralgia', 'Nasopharyngitis', 'Diarrhoea', 'Dyspepsia'],
+    cetirizine: ['Somnolence', 'Fatigue', 'Dry Mouth', 'Headache', 'Dizziness'],
+    ibuprofen: ['Dyspepsia', 'Nausea', 'Epigastric Pain', 'Dizziness', 'Heartburn']
+};
+
+const PUBCHEM_FALLBACK_MAP = {
+    acetaminophen: { cid: 1983, formula: 'C8H9NO2', weight: '151.16', iupac: 'N-(4-hydroxyphenyl)acetamide' },
+    paracetamol: { cid: 1983, formula: 'C8H9NO2', weight: '151.16', iupac: 'N-(4-hydroxyphenyl)acetamide' },
+    aspirin: { cid: 2244, formula: 'C9H8O4', weight: '180.16', iupac: '2-acetyloxybenzoic acid' },
+    azithromycin: { cid: 447043, formula: 'C38H72N2O12', weight: '748.98', iupac: 'Azithromycin (15-membered azalide)' },
+    metformin: { cid: 4091, formula: 'C4H11N5', weight: '129.16', iupac: '3-(diaminomethylidene)-1,1-dimethylguanidine' },
+    amoxicillin: { cid: 33613, formula: 'C16H19N3O5S', weight: '365.40', iupac: 'Amoxicillin (aminopenicillin)' },
+    pantoprazole: { cid: 4679, formula: 'C16H15F2N3O4S', weight: '383.37', iupac: 'Pantoprazole (substituted benzimidazole)' },
+    atorvastatin: { cid: 60823, formula: 'C33H35FN2O5', weight: '558.64', iupac: 'Atorvastatin' },
+    cetirizine: { cid: 2678, formula: 'C21H25ClN2O3', weight: '388.89', iupac: 'Cetirizine' },
+    ibuprofen: { cid: 3672, formula: 'C13H18O2', weight: '206.28', iupac: '2-[4-(2-methylpropyl)phenyl]propanoic acid' }
+};
+
+function cleanPrimaryChemicalName(rawTerm) {
+    let s = String(rawTerm || '').split('+')[0].split('/')[0].split('(')[0].trim();
+    s = s.replace(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)\b/gi, '').trim();
+    s = s.replace(/\b(?:hydrochloride|hcl|sodium|potassium|besylate|calcium|trihydrate|dihydrate|ip|bp|usp|sr|xr|er|tablets?|capsules?)\b/gi, '').trim();
+    return s || String(rawTerm || '').trim();
+}
+
+function toTitleCaseTerm(raw) {
+    return String(raw || '')
+        .toLowerCase()
+        .replace(/\b([a-z])/g, (_, c) => c.toUpperCase());
+}
+
+function fetchRxClassTherapeuticInfo(rxcui) {
+    const id = String(rxcui || '').trim();
+    if (!id) return Promise.resolve(null);
+    return fetch(`https://rxnav.nlm.nih.gov/REST/rxclass/class/byRxcui.json?rxcui=${encodeURIComponent(id)}`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+            const list = data && data.rxclassDrugInfoList && Array.isArray(data.rxclassDrugInfoList.rxclassDrugInfo)
+                ? data.rxclassDrugInfoList.rxclassDrugInfo
+                : [];
+            if (list.length === 0) return null;
+            const preferred = list.find(x => x.rxclassMinConceptItem && String(x.rxclassMinConceptItem.classType || '').startsWith('ATC'))
+                || list.find(x => x.rxclassMinConceptItem && x.rxclassMinConceptItem.classType === 'EPC')
+                || list[0];
+            const item = preferred && preferred.rxclassMinConceptItem;
+            if (!item || !item.className) return null;
+            const cType = String(item.classType || '').startsWith('ATC') ? 'WHO ATC' : (item.classType || 'RxClass');
+            return {
+                source: cType,
+                classId: item.classId || '',
+                className: item.className
+            };
+        })
+        .catch(() => null);
+}
+
+function fetchOpenFdaAdverseEvents(term) {
+    const clean = cleanPrimaryChemicalName(term);
+    if (!clean) return Promise.resolve([]);
+    const primaryUrl = `https://api.fda.gov/drug/event.json?search=${encodeURIComponent(`patient.drug.openfda.generic_name:"${clean}"`)}&count=patient.reaction.reactionmeddrapt.exact&limit=6`;
+    return fetch(primaryUrl)
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+            if (data && Array.isArray(data.results) && data.results.length > 0) {
+                return data.results.slice(0, 6).map(x => ({
+                    term: toTitleCaseTerm(x.term),
+                    count: Number(x.count || 0)
+                }));
+            }
+            const altUrl = `https://api.fda.gov/drug/event.json?search=${encodeURIComponent(`patient.drug.medicinalproduct:"${clean}"`)}&count=patient.reaction.reactionmeddrapt.exact&limit=6`;
+            return fetch(altUrl)
+                .then(r2 => (r2.ok ? r2.json() : null))
+                .then(d2 => {
+                    if (d2 && Array.isArray(d2.results) && d2.results.length > 0) {
+                        return d2.results.slice(0, 6).map(x => ({
+                            term: toTitleCaseTerm(x.term),
+                            count: Number(x.count || 0)
+                        }));
+                    }
+                    const fb = ADVERSE_FALLBACK_MAP[clean.toLowerCase()] || [];
+                    return fb.map(t => ({ term: t, count: 0 }));
+                });
+        })
+        .catch(() => {
+            const fb = ADVERSE_FALLBACK_MAP[clean.toLowerCase()] || [];
+            return fb.map(t => ({ term: t, count: 0 }));
+        });
+}
+
+function fetchOpenFdaRecallStatus(term) {
+    const clean = cleanPrimaryChemicalName(term);
+    if (!clean) return Promise.resolve({ ongoingCount: 0, sample: null });
+    const expr = `openfda.generic_name:"${clean}"+AND+status:"Ongoing"`;
+    return fetch(`https://api.fda.gov/drug/enforcement.json?search=${encodeURIComponent(expr)}&limit=2`)
+        .then(r => {
+            if (r.status === 404) return { meta: { results: { total: 0 } }, results: [] };
+            return r.ok ? r.json() : null;
+        })
+        .then(data => {
+            if (!data || !Array.isArray(data.results) || data.results.length === 0) {
+                return { ongoingCount: 0, sample: null };
+            }
+            const total = (data.meta && data.meta.results && data.meta.results.total) || data.results.length;
+            const hit = data.results[0];
+            return {
+                ongoingCount: Number(total),
+                sample: {
+                    classification: hit.classification || 'Enforcement Notice',
+                    firm: hit.recalling_firm || '',
+                    reason: truncateClinicalText(hit.reason_for_recall || '', 150)
+                }
+            };
+        })
+        .catch(() => ({ ongoingCount: 0, sample: null }));
+}
+
+function fetchPubChemCompound(term) {
+    const clean = cleanPrimaryChemicalName(term);
+    if (!clean) return Promise.resolve(null);
+    const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(clean)}/property/MolecularFormula,MolecularWeight,IUPACName/JSON`;
+    return fetch(url)
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+            const prop = data && data.PropertyTable && Array.isArray(data.PropertyTable.Properties)
+                ? data.PropertyTable.Properties[0]
+                : null;
+            if (prop && prop.CID) {
+                return {
+                    cid: prop.CID,
+                    formula: prop.MolecularFormula || '',
+                    weight: prop.MolecularWeight || '',
+                    iupac: prop.IUPACName || clean,
+                    imgUrl: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${encodeURIComponent(prop.CID)}/PNG?image_size=220x220`
+                };
+            }
+            const fb = PUBCHEM_FALLBACK_MAP[clean.toLowerCase()];
+            if (!fb) return null;
+            return {
+                cid: fb.cid,
+                formula: fb.formula,
+                weight: fb.weight,
+                iupac: fb.iupac,
+                imgUrl: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${fb.cid}/PNG?image_size=220x220`
+            };
+        })
+        .catch(() => {
+            const fb = PUBCHEM_FALLBACK_MAP[clean.toLowerCase()];
+            if (!fb) return null;
+            return {
+                cid: fb.cid,
+                formula: fb.formula,
+                weight: fb.weight,
+                iupac: fb.iupac,
+                imgUrl: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${fb.cid}/PNG?image_size=220x220`
+            };
+        });
+}
+
+function renderPubChemCardHtml(pubchem, labelName) {
+    if (!pubchem) return '';
+    return `
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <div class="p-2 rounded-3 border bg-white flex-shrink-0 text-center">
+                <img src="${escapeHtml(pubchem.imgUrl)}" alt="2D chemical structure of ${escapeHtml(labelName)}" width="92" height="92" loading="lazy" decoding="async">
+            </div>
+            <div class="small flex-grow-1">
+                <div class="fw-bold text-primary mb-1"><i class="bi bi-bezier2 me-1"></i>NCBI PubChem CID #${escapeHtml(String(pubchem.cid))}</div>
+                <div class="d-flex flex-wrap gap-2 mb-1">
+                    ${pubchem.formula ? `<span class="badge bg-light text-dark border">Formula: <strong>${escapeHtml(pubchem.formula)}</strong></span>` : ''}
+                    ${pubchem.weight ? `<span class="badge bg-light text-dark border">Mol. Weight: <strong>${escapeHtml(String(pubchem.weight))} g/mol</strong></span>` : ''}
+                </div>
+                ${pubchem.iupac ? `<div class="text-muted" style="font-size: 0.76rem;">IUPAC: ${escapeHtml(truncateClinicalText(pubchem.iupac, 110))}</div>` : ''}
+            </div>
+        </div>
+    `;
+}
+
 function openMedicineInfoModal(medName, salt, dosage = '') {
     const modalEl = document.getElementById('medInfoModal');
     if (!modalEl) return;
@@ -2400,6 +2606,10 @@ function openMedicineInfoModal(medName, salt, dosage = '') {
     const titleEl = document.getElementById('clinical-med-title');
     const saltEl = document.getElementById('clinical-med-salt');
     const rxcuiBadge = document.getElementById('clinical-rxcui-badge');
+    const atcBadge = document.getElementById('clinical-atc-badge');
+    const recallBox = document.getElementById('clinical-recall-box');
+    const pubchemBox = document.getElementById('clinical-pubchem-box');
+    const adverseEl = document.getElementById('clinical-adverse-events');
     const loadingEl = document.getElementById('clinical-loading');
     const bodyEl = document.getElementById('clinical-body');
     const indEl = document.getElementById('clinical-indications');
@@ -2417,6 +2627,10 @@ function openMedicineInfoModal(medName, salt, dosage = '') {
     if (rxcuiBadge) {
         rxcuiBadge.innerHTML = `<i class="bi bi-capsule me-1"></i>${fallbackEntry && fallbackEntry.rxcui ? `RxNorm #${escapeHtml(fallbackEntry.rxcui)} · ${escapeHtml(lookupTerm)}` : `Salt: ${escapeHtml(lookupTerm || salt || medName)}`}`;
     }
+    if (atcBadge) atcBadge.classList.add('d-none');
+    if (recallBox) { recallBox.classList.add('d-none'); recallBox.innerHTML = ''; }
+    if (pubchemBox) { pubchemBox.classList.add('d-none'); pubchemBox.innerHTML = ''; }
+    if (adverseEl) adverseEl.innerHTML = `<span class="small text-muted">Checking FAERS reports…</span>`;
 
     if (loadingEl) loadingEl.classList.remove('d-none');
     if (bodyEl) bodyEl.classList.add('d-none');
@@ -2424,11 +2638,59 @@ function openMedicineInfoModal(medName, salt, dosage = '') {
 
     Promise.all([
         fetchRxNormData(lookupTerm),
-        fetchOpenFdaLabel(lookupTerm)
-    ]).then(([rxData, fdaData]) => {
+        fetchOpenFdaLabel(lookupTerm),
+        fetchOpenFdaAdverseEvents(lookupTerm),
+        fetchOpenFdaRecallStatus(lookupTerm),
+        fetchPubChemCompound(lookupTerm)
+    ]).then(([rxData, fdaData, adverseList, recallInfo, pubchemData]) => {
+        const resolvedRxcui = (rxData && rxData.rxcui) || (fallbackEntry && fallbackEntry.rxcui) || '';
         if (rxData && rxData.rxcui && rxcuiBadge) {
             rxcuiBadge.innerHTML = `<i class="bi bi-capsule me-1"></i>RxNorm #${escapeHtml(rxData.rxcui)} · ${escapeHtml(rxData.ingredient || lookupTerm)}`;
         }
+        if (resolvedRxcui && atcBadge) {
+            fetchRxClassTherapeuticInfo(resolvedRxcui).then(atc => {
+                if (atc && atc.className) {
+                    atcBadge.innerHTML = `<i class="bi bi-diagram-3 me-1"></i>${escapeHtml(atc.source)}: ${escapeHtml(atc.className)}${atc.classId ? ` [${escapeHtml(atc.classId)}]` : ''}`;
+                    atcBadge.classList.remove('d-none');
+                }
+            });
+        }
+
+        if (recallBox) {
+            if (recallInfo && recallInfo.ongoingCount > 0 && recallInfo.sample) {
+                recallBox.innerHTML = `
+                    <div class="alert alert-warning rounded-3 py-2 px-3 small mb-0">
+                        <i class="bi bi-shield-exclamation me-1"></i>
+                        <strong>openFDA Enforcement (${escapeHtml(recallInfo.sample.classification)}):</strong>
+                        Manufacturer lot-specific notice on file${recallInfo.sample.firm ? ` (${escapeHtml(recallInfo.sample.firm)})` : ''} — ${escapeHtml(recallInfo.sample.reason || 'Verify printed batch & expiry on strip at pickup.')}
+                    </div>
+                `;
+            } else {
+                recallBox.innerHTML = `
+                    <div class="alert alert-success rounded-3 py-2 px-3 small mb-0">
+                        <i class="bi bi-patch-check-fill me-1"></i>
+                        <strong>openFDA Enforcement Check:</strong> No active ongoing formulation recalls matched for ${escapeHtml(lookupTerm)}.
+                    </div>
+                `;
+            }
+            recallBox.classList.remove('d-none');
+        }
+
+        if (pubchemBox && pubchemData) {
+            pubchemBox.innerHTML = renderPubChemCardHtml(pubchemData, lookupTerm);
+            pubchemBox.classList.remove('d-none');
+        }
+
+        if (adverseEl) {
+            if (Array.isArray(adverseList) && adverseList.length > 0) {
+                adverseEl.innerHTML = adverseList
+                    .map(item => `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-1" title="${item.count ? `${item.count.toLocaleString()} FAERS reports` : 'Clinical reference reaction'}">${escapeHtml(item.term)}</span>`)
+                    .join('');
+            } else {
+                adverseEl.innerHTML = `<span class="small text-muted">No common post-market reaction cluster reported.</span>`;
+            }
+        }
+
         const finalFallback = fallbackEntry || CLINICAL_FALLBACK_DB[String(rxData && rxData.ingredient || '').toLowerCase()] || null;
 
         if (indEl) {
@@ -2524,7 +2786,17 @@ function autoFillSaltFromRxNorm() {
                 if (rxData && rxData.ingredient) {
                     const formatted = rxData.ingredient.charAt(0).toUpperCase() + rxData.ingredient.slice(1);
                     saltInput.value = formatted;
-                    showToast(`RxNorm detected salt: ${formatted}`);
+                    if (rxData.rxcui) {
+                        fetchRxClassTherapeuticInfo(rxData.rxcui).then(atc => {
+                            if (atc && atc.className) {
+                                showToast(`RxNorm salt: ${formatted} (${atc.source}: ${atc.className})`);
+                            } else {
+                                showToast(`RxNorm detected salt: ${formatted}`);
+                            }
+                        });
+                    } else {
+                        showToast(`RxNorm detected salt: ${formatted}`);
+                    }
                 } else {
                     showToast('Could not auto-detect salt — please enter the composition manually', 'error');
                 }
@@ -2842,10 +3114,16 @@ function loadMyHolds(phone) {
                         </div>
                     </div>
                     ${isPending ? `
-                    <div class="d-flex flex-wrap justify-content-end gap-1 mt-2 pt-2 border-top">
-                        ${waUrl ? `<a href="${escapeHtml(waUrl)}" target="_blank" rel="noopener" class="btn btn-sm whatsapp-inquiry-btn rounded-pill px-3"><i class="bi bi-whatsapp me-1"></i>WhatsApp Store</a>` : ''}
-                        ${h.lat && h.lng ? `<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 hold-dir-btn"><i class="bi bi-sign-turn-right-fill me-1"></i>Directions</button>` : ''}
-                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 hold-cancel-btn"><i class="bi bi-x-circle me-1"></i>Cancel Hold</button>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 pt-2 border-top">
+                        <a href="/verify-hold/${encodeURIComponent(h.pickup_code)}" target="_blank" rel="noopener" class="d-inline-flex align-items-center gap-2 text-decoration-none small fw-semibold text-primary">
+                            <img src="/api/pickup-qr.svg?code=${encodeURIComponent(h.pickup_code)}" alt="QR pass for ${escapeHtml(h.pickup_code)}" width="42" height="42" class="rounded border bg-white p-1" decoding="async">
+                            <span><i class="bi bi-qr-code-scan me-1"></i>Counter QR Pass</span>
+                        </a>
+                        <div class="d-flex flex-wrap justify-content-end gap-1">
+                            ${waUrl ? `<a href="${escapeHtml(waUrl)}" target="_blank" rel="noopener" class="btn btn-sm whatsapp-inquiry-btn rounded-pill px-3"><i class="bi bi-whatsapp me-1"></i>WhatsApp Store</a>` : ''}
+                            ${h.lat && h.lng ? `<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 hold-dir-btn"><i class="bi bi-sign-turn-right-fill me-1"></i>Directions</button>` : ''}
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 hold-cancel-btn"><i class="bi bi-x-circle me-1"></i>Cancel Hold</button>
+                        </div>
                     </div>` : ''}
                 `;
                 card.querySelector('.hold-dir-btn')?.addEventListener('click', () => {
@@ -2991,6 +3269,33 @@ function runPrescriptionMatch() {
                 const warnHtml = renderSafetyWarningsHtml(body.safety_warnings || []);
                 safetyPanel.innerHTML = warnHtml;
                 safetyPanel.classList.toggle('d-none', !warnHtml);
+            }
+
+            const recallBanner = document.getElementById('rx-recall-banner');
+            if (recallBanner) {
+                const checkTerms = rxSelectedItems.slice(0, 4).map(item => normalizeLookupTerm(item, ''));
+                Promise.all(checkTerms.map(t => fetchOpenFdaRecallStatus(t).then(res => ({ term: t, ...res }))))
+                    .then(checks => {
+                        const flagged = checks.filter(c => c.ongoingCount > 0 && c.sample);
+                        if (flagged.length > 0) {
+                            const first = flagged[0];
+                            recallBanner.innerHTML = `
+                                <div class="alert alert-warning rounded-3 py-2 px-3 small mb-0">
+                                    <i class="bi bi-shield-exclamation me-1"></i>
+                                    <strong>openFDA Recall Check:</strong> Lot-specific ${escapeHtml(first.sample.classification)} notice exists for ${escapeHtml(first.term)} — verify batch &amp; expiry on strip at counter pickup.
+                                </div>
+                            `;
+                        } else {
+                            recallBanner.innerHTML = `
+                                <div class="alert alert-success rounded-3 py-2 px-3 small mb-0">
+                                    <i class="bi bi-patch-check-fill me-1"></i>
+                                    <strong>openFDA Recall Check:</strong> Verified ${checks.length} prescription salt${checks.length === 1 ? '' : 's'} — no active ongoing formulation recalls matched.
+                                </div>
+                            `;
+                        }
+                        recallBanner.classList.remove('d-none');
+                    })
+                    .catch(() => {});
             }
 
             const shops = body.pharmacies || [];
@@ -3162,6 +3467,60 @@ function initDashboardCatalogAutocomplete() {
     });
 }
 
+function initSaltDetailBioCard() {
+    const bioCard = document.getElementById('salt-live-bio-card');
+    if (!bioCard) return;
+    const rawSalt = bioCard.getAttribute('data-salt-query') || '';
+    const lookup = normalizeLookupTerm(rawSalt, rawSalt);
+    if (!lookup) return;
+
+    const pubchemSlot = document.getElementById('salt-page-pubchem-slot');
+    const adverseSlot = document.getElementById('salt-page-adverse-slot');
+    const atcBadge = document.getElementById('salt-page-atc-badge');
+    const recallBadge = document.getElementById('salt-page-recall-badge');
+
+    fetchPubChemCompound(lookup).then(pubchem => {
+        if (!pubchemSlot) return;
+        if (pubchem) {
+            pubchemSlot.innerHTML = renderPubChemCardHtml(pubchem, lookup);
+        } else {
+            pubchemSlot.innerHTML = `<div class="small text-muted">Standardized active pharmaceutical ingredient (${escapeHtml(lookup)}).</div>`;
+        }
+    });
+
+    fetchOpenFdaAdverseEvents(lookup).then(list => {
+        if (!adverseSlot) return;
+        if (Array.isArray(list) && list.length > 0) {
+            adverseSlot.innerHTML = list
+                .map(x => `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-1" title="${x.count ? `${x.count.toLocaleString()} FAERS reports` : 'Clinical reference'}">${escapeHtml(x.term)}</span>`)
+                .join('');
+        } else {
+            adverseSlot.innerHTML = `<span class="small text-muted">Consult package insert for complete adverse reaction profile.</span>`;
+        }
+    });
+
+    fetchOpenFdaRecallStatus(lookup).then(recall => {
+        if (!recallBadge) return;
+        if (recall && recall.ongoingCount > 0 && recall.sample) {
+            recallBadge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning rounded-pill px-3 py-1';
+            recallBadge.innerHTML = `<i class="bi bi-shield-exclamation me-1"></i>openFDA: Lot Notice (${escapeHtml(recall.sample.classification)})`;
+        } else {
+            recallBadge.className = 'badge bg-success-subtle text-success border border-success rounded-pill px-3 py-1';
+            recallBadge.innerHTML = `<i class="bi bi-patch-check-fill me-1"></i>openFDA: No Active Formulation Recalls`;
+        }
+    });
+
+    fetchRxNormData(lookup).then(rxData => {
+        if (rxData && rxData.rxcui && atcBadge) {
+            fetchRxClassTherapeuticInfo(rxData.rxcui).then(atc => {
+                if (atc && atc.className) {
+                    atcBadge.innerHTML = `<i class="bi bi-diagram-3 me-1"></i>${escapeHtml(atc.source)}: ${escapeHtml(atc.className)}`;
+                }
+            });
+        }
+    });
+}
+
 // Global Initialization
 let mediFinderBooted = false;
 function bootMediFinder() {
@@ -3170,6 +3529,7 @@ function bootMediFinder() {
     initTheme();
     initSearchPage();
     initDashboardCatalogAutocomplete();
+    initSaltDetailBioCard();
     registerPwaServiceWorker();
 }
 

@@ -1,6 +1,8 @@
 import csv
+import gzip
 import hmac
 import io
+import json
 import math
 import os
 import random
@@ -9,7 +11,8 @@ import secrets
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
+from xml.sax.saxutils import escape as xml_escape
 
 from flask import (
     Flask,
@@ -450,6 +453,7 @@ def ensure_schema(conn):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_shops_status ON shops(status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_inventory_shop_id ON inventory(shop_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_inventory_med_name ON inventory(med_name)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_inventory_salt ON inventory(salt_composition)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_reservations_inv_status ON reservations(inventory_id, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_reservations_phone_status ON reservations(customer_phone, status)")
 
@@ -468,6 +472,7 @@ def ensure_schema(conn):
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_catalog_med_name ON medicine_catalog(med_name)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_catalog_salt ON medicine_catalog(salt_composition)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_catalog_generic ON medicine_catalog(is_generic)")
     conn.commit()
 
 
@@ -534,8 +539,104 @@ def get_csrf_token():
 app.jinja_env.globals["csrf_token"] = get_csrf_token
 
 
+SINGLE_HOP_TRAILING_SLASH_PATHS = {
+    "/pharmacies",
+    "/medicines",
+    "/about",
+    "/login",
+    "/register",
+    "/admin",
+}
+
+COMPRESSIBLE_MIMETYPES = {
+    "text/html",
+    "text/css",
+    "text/plain",
+    "text/javascript",
+    "application/javascript",
+    "application/json",
+    "application/xml",
+    "text/xml",
+    "image/svg+xml",
+    "application/manifest+json",
+}
+
+
+def slugify_text(value):
+    cleaned = re.sub(r"[^a-z0-9]+", "-", (value or "").strip().lower()).strip("-")
+    return cleaned or "item"
+
+
+def salt_slug(salt_text):
+    primary = (salt_text or "").split("+")[0].split("(")[0].strip()
+    primary = re.sub(r"\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)\b", "", primary, flags=re.IGNORECASE).strip()
+    return slugify_text(primary or salt_text)
+
+
+def shop_canonical_path(shop_id, shop_name):
+    return f"/pharmacy/{int(shop_id)}-{slugify_text(shop_name)}"
+
+
+def get_base_url():
+    configured = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    if configured:
+        return configured
+    proto = (request.headers.get("X-Forwarded-Proto") or request.scheme or "https").split(",")[0].strip()
+    host = (request.headers.get("X-Forwarded-Host") or request.host or "localhost").split(",")[0].strip()
+    return f"{proto}://{host}"
+
+
+def build_canonical_url(path=None):
+    target_path = path if path is not None else (request.path or "/")
+    if target_path != "/" and target_path.endswith("/"):
+        target_path = target_path.rstrip("/")
+    return f"{get_base_url()}{target_path}"
+
+
+def json_ld_dumps(payload):
+    return json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+
+
+@app.context_processor
+def inject_seo_globals():
+    return {
+        "base_url": get_base_url(),
+        "canonical_url": build_canonical_url(),
+        "google_site_verification": os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip(),
+        "json_ld_dumps": json_ld_dumps,
+        "slugify_text": slugify_text,
+        "salt_slug": salt_slug,
+        "shop_canonical_path": shop_canonical_path,
+    }
+
+
 @app.before_request
 def enforce_request_integrity():
+    if request.method in ("GET", "HEAD"):
+        req_path = request.path or "/"
+        # Single-hop 301 canonicalization (zero redirect chains)
+        if req_path in ("/index.html", "/home", "/index.htm"):
+            kept = {k: v for k, v in request.args.items() if k in ("q", "city") and v}
+            dest = f"/?{urlencode(kept)}" if kept else "/"
+            return redirect(dest, code=301)
+        if req_path != "/" and req_path.endswith("/"):
+            trimmed = req_path.rstrip("/")
+            if trimmed in SINGLE_HOP_TRAILING_SLASH_PATHS:
+                return redirect(trimmed, code=301)
+            if trimmed.startswith("/salt/"):
+                raw_salt = trimmed[len("/salt/"):]
+                return redirect(f"/salt/{slugify_text(raw_salt)}", code=301)
+            if trimmed.startswith("/pharmacy/"):
+                raw_shop = trimmed[len("/pharmacy/"):]
+                m = re.match(r"^(\d+)", raw_shop)
+                if m:
+                    sid = int(m.group(1))
+                    row = get_db().execute("SELECT name, status FROM shops WHERE id = ?", (sid,)).fetchone()
+                    if row and row["status"] == "Verified":
+                        return redirect(shop_canonical_path(sid, row["name"]), code=301)
+                return redirect(trimmed, code=301)
+        return None
+
     if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
         return None
 
@@ -566,7 +667,7 @@ def enforce_request_integrity():
 
 @app.after_request
 def apply_iframe_and_freshness_headers(response):
-    """Ensure Arena's proxied HTTPS preview iframe receives fresh responses and working cookies."""
+    """Ensure Arena's proxied HTTPS preview iframe receives fresh responses, working cookies, and fast gzip delivery."""
     if request.is_secure or request.headers.get("X-Forwarded-Proto", "").startswith("https"):
         cookies = response.headers.getlist("Set-Cookie")
         if cookies:
@@ -583,13 +684,43 @@ def apply_iframe_and_freshness_headers(response):
                     cookie = f"{cookie}; Secure"
                 response.headers.add("Set-Cookie", cookie)
 
-    if (
-        request.path.startswith("/api/")
-        or request.path.startswith("/static/js/")
-        or request.path.startswith("/static/css/")
+    # Never emit accidental X-Robots-Tag noindex headers
+    if "noindex" in (response.headers.get("X-Robots-Tag") or "").lower():
+        response.headers.pop("X-Robots-Tag", None)
+
+    path = request.path or "/"
+    if path.startswith(("/static/images/", "/static/icons/", "/static/vendor/")):
+        response.headers["Cache-Control"] = "public, max-age=604800"
+    elif (
+        path.startswith("/api/")
+        or path.startswith("/static/js/")
+        or path.startswith("/static/css/")
         or response.mimetype == "text/html"
     ):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+
+    # Gzip compression for fast <2s page & asset transfer
+    accept_enc = request.headers.get("Accept-Encoding", "")
+    if (
+        "gzip" in accept_enc.lower()
+        and response.status_code in (200, 404)
+        and "Content-Encoding" not in response.headers
+        and (response.mimetype or "") in COMPRESSIBLE_MIMETYPES
+        and request.method != "HEAD"
+    ):
+        if response.direct_passthrough:
+            response.make_sequence()
+        raw_body = response.get_data()
+        if len(raw_body) >= 512:
+            compressed = gzip.compress(raw_body, compresslevel=5)
+            if len(compressed) < len(raw_body):
+                response.set_data(compressed)
+                response.headers["Content-Encoding"] = "gzip"
+                response.headers["Content-Length"] = str(len(compressed))
+                vary = response.headers.get("Vary", "")
+                if "Accept-Encoding" not in vary:
+                    response.headers["Vary"] = f"{vary}, Accept-Encoding".strip(", ")
+
     return response
 
 
@@ -858,7 +989,29 @@ def save_file(file_obj):
     if not safe_name or not is_allowed_file(safe_name):
         return None
     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
-    unique_name = f"{uuid.uuid4().hex[:10]}_{safe_name}"
+    stem, ext = os.path.splitext(safe_name)
+    ext_lower = ext.lower().lstrip(".")
+    prefix = uuid.uuid4().hex[:10]
+
+    if ext_lower in ("png", "jpg", "jpeg", "gif"):
+        try:
+            from PIL import Image
+
+            raw_bytes = file_obj.read()
+            with Image.open(io.BytesIO(raw_bytes)) as img:
+                webp_name = f"{prefix}_{stem}.webp"
+                webp_path = os.path.join(app.config["UPLOAD_FOLDER"], webp_name)
+                if img.mode not in ("RGB", "RGBA"):
+                    img = img.convert("RGBA" if "A" in img.getbands() else "RGB")
+                img.save(webp_path, "WEBP", quality=84, method=4)
+                return webp_name
+        except Exception:
+            try:
+                file_obj.stream.seek(0)
+            except Exception:
+                pass
+
+    unique_name = f"{prefix}_{safe_name}"
     filepath = os.path.join(app.config["UPLOAD_FOLDER"], unique_name)
     file_obj.save(filepath)
     return unique_name
@@ -879,7 +1032,51 @@ def verify_shop_password(stored_password, candidate_password):
     return False, False
 
 
-# --- PWA & STATIC ROUTES --- #
+# --- PWA, CRAWLER & STATIC ROUTES --- #
+
+@app.route("/favicon.ico")
+def favicon_ico():
+    icon_dir = os.path.join(app.root_path, "static", "icons")
+    ico_path = os.path.join(icon_dir, "favicon.ico")
+    if os.path.exists(ico_path):
+        return send_from_directory(icon_dir, "favicon.ico", mimetype="image/x-icon")
+    return send_from_directory(icon_dir, "icon-192.svg", mimetype="image/svg+xml")
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    base = get_base_url()
+    lines = [
+        "User-agent: Googlebot",
+        "Allow: /",
+        "Disallow: /logout",
+        "Disallow: /admin/logout",
+        "Disallow: /dashboard/export_csv",
+        "",
+        "User-agent: Googlebot-Image",
+        "Allow: /static/images/",
+        "Allow: /static/icons/",
+        "",
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /logout",
+        "Disallow: /admin/logout",
+        "Disallow: /dashboard/export_csv",
+        "",
+        f"Sitemap: {base}/sitemap.xml",
+        "",
+    ]
+    return Response("\n".join(lines), mimetype="text/plain; charset=utf-8")
+
+
+@app.route("/google<token>.html")
+def google_search_console_file(token):
+    configured = os.environ.get("GOOGLE_VERIFICATION_TOKEN", "").strip()
+    if configured and hmac.compare_digest(token, configured):
+        body = f"google-site-verification: google{configured}.html"
+        return Response(body, mimetype="text/html; charset=utf-8")
+    return render_not_found()
+
 
 @app.route("/manifest.json")
 def pwa_manifest():
@@ -904,7 +1101,16 @@ def pwa_service_worker():
 
 @app.route("/uploads/<path:filename>")
 def serve_upload(filename):
-    return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
+    safe = os.path.basename(filename)
+    full = os.path.join(app.config["UPLOAD_FOLDER"], safe)
+    if os.path.exists(full):
+        return send_from_directory(app.config["UPLOAD_FOLDER"], safe)
+    stem, ext = os.path.splitext(safe)
+    alt_ext = ".webp" if ext.lower() != ".webp" else ".png"
+    alt_name = stem + alt_ext
+    if os.path.exists(os.path.join(app.config["UPLOAD_FOLDER"], alt_name)):
+        return send_from_directory(app.config["UPLOAD_FOLDER"], alt_name)
+    return render_not_found()
 
 
 @app.route("/api/health")
@@ -973,11 +1179,699 @@ def api_csrf_token():
     return jsonify({"csrf_token": get_csrf_token()})
 
 
-# --- PUBLIC & LIVE SEARCH API --- #
+# --- PUBLIC SSR, SITEMAP & LIVE SEARCH API --- #
+
+HOME_FAQS = [
+    {
+        "question": "How does a 2-hour pharmacy stock hold work on MEDI-Finder?",
+        "answer": "Select an in-stock medicine at a Drug-License verified pharmacy, enter your 10-digit mobile number, and choose a quantity. MEDI-Finder locks those units against live store stock for 120 minutes and issues a 4-digit pickup code (MF-XXXX). Show the code at the pharmacy counter and pay the store directly at pickup.",
+    },
+    {
+        "question": "Are PMBJP Jan Aushadhi generic substitutes chemically identical to branded medicines?",
+        "answer": "Yes. Generic formulations distributed under the Pradhan Mantri Bhartiya Janaushadhi Pariyojana (PMBJP) contain the exact same active pharmaceutical salt and strength tested in NABL-accredited laboratories. Across MEDI-Finder's 11,407-item catalog, PMBJP generics average Rs. 122.16 per pack compared to Rs. 427.45 for branded equivalents (71.42% lower average MRP).",
+    },
+    {
+        "question": "Do I need a doctor's prescription to pick up Schedule H medicines?",
+        "answer": "Yes. Under India's Drugs and Cosmetics Rules (CDSCO), antibiotics, antidiabetics, antihypertensives, and other Schedule H medications require a valid prescription from a registered medical practitioner. MEDI-Finder flags Schedule H medicines upfront so you bring your prescription to the licensed pharmacist at counter pickup.",
+    },
+    {
+        "question": "How does MEDI-Finder calculate pharmacy distance and travel time?",
+        "answer": "Initial search results sort nearby pharmacies using Haversine coordinates from your GPS pin or typed PIN/street, and clicking Directions draws the turn-by-turn road route and estimated drive time via Open Source Routing Machine (OSRM) on the interactive map.",
+    },
+    {
+        "question": "Can I match an entire multi-medicine prescription to one nearby store?",
+        "answer": "Yes. Open the 1-Stop Prescription Matcher, add up to 15 medicines or active salts, and MEDI-Finder ranks verified local stores by how many items they have in stock right now, total estimated Rs. bill, and distance, while checking for duplicate salts or clinically significant drug interactions.",
+    },
+    {
+        "question": "How are local pharmacies verified before their stock appears publicly?",
+        "answer": "Every pharmacy submits its state Drug License number, license document scan, and store-front photograph during registration. Stores remain in Pending status and are hidden from public search until an administrator verifies their Drug License credentials.",
+    },
+]
+
+COMMON_CLINICAL_SALTS = {
+    "paracetamol": {
+        "display_name": "Paracetamol (Acetaminophen)",
+        "therapeutic_class": "Analgesic & Antipyretic",
+        "rx_required": False,
+        "summary": "Used to relieve mild-to-moderate fever, headache, toothache, and musculoskeletal pain. Standard adult tablet strengths in India include 500 mg and 650 mg.",
+        "safety_note": "Avoid combining multiple fever or cold combinations containing Paracetamol/PCM; adult daily intake should not exceed 4,000 mg in 24 hours without physician supervision.",
+    },
+    "aspirin": {
+        "display_name": "Aspirin (Acetylsalicylic Acid)",
+        "therapeutic_class": "Antiplatelet & Salicylate Analgesic",
+        "rx_required": False,
+        "summary": "Low-dose enteric-coated tablets (75 mg / 150 mg) are prescribed for cardiovascular antiplatelet protection; higher strengths relieve acute inflammation and pain.",
+        "safety_note": "Combining Aspirin with NSAID painkillers (such as Ibuprofen or Diclofenac) or anticoagulants elevates gastrointestinal bleeding risk.",
+    },
+    "azithromycin": {
+        "display_name": "Azithromycin",
+        "therapeutic_class": "Macrolide Antibiotic (Schedule H)",
+        "rx_required": True,
+        "summary": "Broad-spectrum macrolide antibiotic (commonly 250 mg or 500 mg) indicated for bacterial respiratory, ear, throat, and skin infections.",
+        "safety_note": "Schedule H prescription antibiotic. Complete the full prescribed course even if symptoms improve early; ineffective against viral colds or flu.",
+    },
+    "metformin": {
+        "display_name": "Metformin Hydrochloride",
+        "therapeutic_class": "Biguanide Antidiabetic (Schedule H)",
+        "rx_required": True,
+        "summary": "First-line oral blood-glucose-lowering therapy for Type 2 diabetes mellitus, available in immediate-release and sustained-release (SR) 500 mg / 1000 mg tablets.",
+        "safety_note": "Schedule H prescription medicine. Typically taken with meals to minimize gastrointestinal discomfort.",
+    },
+    "amoxicillin": {
+        "display_name": "Amoxicillin",
+        "therapeutic_class": "Penicillin-Class Antibiotic (Schedule H)",
+        "rx_required": True,
+        "summary": "Beta-lactam antibacterial agent used alone or combined with Clavulanic Acid for bacterial ENT, dental, urinary, and lower respiratory infections.",
+        "safety_note": "Contraindicated in patients with known penicillin or cephalosporin hypersensitivity. Valid doctor's prescription required at pickup.",
+    },
+    "pantoprazole": {
+        "display_name": "Pantoprazole",
+        "therapeutic_class": "Proton Pump Inhibitor (Schedule H)",
+        "rx_required": True,
+        "summary": "Gastric acid suppressant (40 mg enteric-coated tablet or capsule) prescribed for gastroesophageal reflux disease (GERD), peptic ulcers, and NSAID gastroprotection.",
+        "safety_note": "Swallow enteric-coated tablets whole 30 minutes before breakfast unless directed otherwise by your physician.",
+    },
+    "atorvastatin": {
+        "display_name": "Atorvastatin",
+        "therapeutic_class": "HMG-CoA Reductase Inhibitor / Statin (Schedule H)",
+        "rx_required": True,
+        "summary": "Lipid-lowering statin (10 mg, 20 mg, 40 mg) prescribed to lower LDL cholesterol, triglycerides, and long-term cardiovascular risk.",
+        "safety_note": "Report unexplained persistent muscle pain or weakness to your physician. Requires a valid prescription.",
+    },
+    "cetirizine": {
+        "display_name": "Cetirizine Hydrochloride",
+        "therapeutic_class": "Second-Generation Antihistamine",
+        "rx_required": False,
+        "summary": "Antihistamine (10 mg tablet or 5 mg/5 ml syrup) used for seasonal allergic rhinitis, sneezing, watery eyes, and urticaria (hives).",
+        "safety_note": "May cause mild drowsiness in sensitive individuals; avoid combining with sedatives or alcohol before driving.",
+    },
+    "amlodipine": {
+        "display_name": "Amlodipine Besylate",
+        "therapeutic_class": "Calcium Channel Blocker Antihypertensive (Schedule H)",
+        "rx_required": True,
+        "summary": "Once-daily antihypertensive and antianginal tablet (2.5 mg, 5 mg, 10 mg) used to manage high blood pressure and chronic stable angina.",
+        "safety_note": "Do not stop blood-pressure medication abruptly without consulting your prescribing physician.",
+    },
+    "ibuprofen": {
+        "display_name": "Ibuprofen",
+        "therapeutic_class": "Non-Steroidal Anti-Inflammatory Drug (NSAID)",
+        "rx_required": False,
+        "summary": "Anti-inflammatory analgesic (200 mg / 400 mg) used for dental pain, dysmenorrhea, fever, and joint inflammation.",
+        "safety_note": "Take with food or milk to protect the stomach lining; avoid combining with other NSAIDs or low-dose Aspirin.",
+    },
+}
+
+
+def render_not_found(message="The page, pharmacy, or active salt guide you requested does not exist or may have moved."):
+    if request.path.startswith("/api/"):
+        return jsonify({"success": False, "error": "Endpoint not found"}), 404
+    return (
+        render_template(
+            "404.html",
+            error_message=message,
+            canonical_url=build_canonical_url(request.path),
+        ),
+        404,
+    )
+
+
+@app.errorhandler(404)
+def handle_404_error(_err):
+    return render_not_found()
+
+
+def fetch_platform_ssr_stats(db):
+    cat_row = db.execute("""
+        SELECT
+            COUNT(*) AS total_count,
+            SUM(CASE WHEN is_generic = 1 THEN 1 ELSE 0 END) AS generic_count,
+            SUM(CASE WHEN is_generic = 0 THEN 1 ELSE 0 END) AS branded_count,
+            AVG(CASE WHEN is_generic = 0 AND mrp > 0 THEN mrp END) AS branded_avg,
+            AVG(CASE WHEN is_generic = 1 AND mrp > 0 THEN mrp END) AS generic_avg
+        FROM medicine_catalog
+    """).fetchone()
+
+    total_catalog = int(cat_row["total_count"] or 0) if cat_row else 0
+    generic_count = int(cat_row["generic_count"] or 0) if cat_row else 0
+    branded_count = int(cat_row["branded_count"] or 0) if cat_row else 0
+    branded_avg = float(cat_row["branded_avg"] or 427.45) if cat_row and cat_row["branded_avg"] else 427.45
+    generic_avg = float(cat_row["generic_avg"] or 122.16) if cat_row and cat_row["generic_avg"] else 122.16
+    savings_pct = round(((branded_avg - generic_avg) / branded_avg) * 100.0, 2) if branded_avg > 0 else 71.42
+
+    shop_row = db.execute("SELECT COUNT(*) FROM shops WHERE status = 'Verified'").fetchone()
+    verified_shops = int(shop_row[0] or 0) if shop_row else 0
+
+    inv_row = db.execute("""
+        SELECT COUNT(*)
+        FROM inventory i
+        JOIN shops s ON s.id = i.shop_id
+        WHERE s.status = 'Verified'
+    """).fetchone()
+    live_skus = int(inv_row[0] or 0) if inv_row else 0
+
+    return {
+        "total_catalog": total_catalog,
+        "generic_count": generic_count,
+        "branded_count": branded_count,
+        "branded_avg": round(branded_avg, 2),
+        "generic_avg": round(generic_avg, 2),
+        "savings_pct": savings_pct,
+        "verified_shops": verified_shops,
+        "live_skus": live_skus,
+    }
+
+
+def fetch_verified_shops_ssr(db, limit=24):
+    rows = db.execute("""
+        SELECT
+            s.id,
+            s.name,
+            s.city,
+            s.lat,
+            s.lng,
+            s.phone,
+            s.opening_hours,
+            s.license_number,
+            COUNT(i.id) AS medicine_count,
+            MIN(CASE WHEN i.price > 0 THEN i.price END) AS min_price
+        FROM shops s
+        LEFT JOIN inventory i ON i.shop_id = s.id
+        WHERE s.status = 'Verified'
+        GROUP BY s.id
+        ORDER BY medicine_count DESC, s.id ASC
+        LIMIT ?
+    """, (limit,)).fetchall()
+    shops = []
+    for r in rows:
+        d = dict(r)
+        is_24x7, is_open_now = evaluate_shop_open_status(d.get("opening_hours"))
+        d["is_24x7"] = is_24x7
+        d["is_open_now"] = is_open_now
+        d["canonical_path"] = shop_canonical_path(d["id"], d["name"])
+        d["city_display"] = (d.get("city") or "Patna").strip() or "Patna"
+        shops.append(d)
+    return shops
+
+
+def fetch_featured_salts_ssr(db, limit=10):
+    results = []
+    for slug, info in list(COMMON_CLINICAL_SALTS.items())[:limit]:
+        like_term = f"%{slug.replace('-', ' ')}%"
+        stat = db.execute("""
+            SELECT
+                COUNT(*) AS cnt,
+                MIN(CASE WHEN is_generic = 1 AND mrp > 0 THEN mrp END) AS min_gen_mrp,
+                MIN(CASE WHEN is_generic = 0 AND mrp > 0 THEN mrp END) AS min_brand_mrp,
+                MAX(CASE WHEN is_generic = 0 AND mrp > 0 THEN mrp END) AS max_brand_mrp
+            FROM medicine_catalog
+            WHERE LOWER(salt_composition) LIKE LOWER(?)
+        """, (like_term,)).fetchone()
+        inv_stat = db.execute("""
+            SELECT COUNT(*) AS live_cnt
+            FROM inventory i
+            JOIN shops s ON s.id = i.shop_id
+            WHERE s.status = 'Verified'
+              AND (LOWER(i.salt_composition) LIKE LOWER(?) OR LOWER(i.med_name) LIKE LOWER(?))
+        """, (like_term, like_term)).fetchone()
+        results.append({
+            "slug": slug,
+            "display_name": info["display_name"],
+            "therapeutic_class": info["therapeutic_class"],
+            "rx_required": info["rx_required"],
+            "catalog_count": int(stat["cnt"] or 0) if stat else 0,
+            "min_gen_mrp": round(float(stat["min_gen_mrp"]), 2) if stat and stat["min_gen_mrp"] else None,
+            "min_brand_mrp": round(float(stat["min_brand_mrp"]), 2) if stat and stat["min_brand_mrp"] else None,
+            "live_stock_count": int(inv_stat["live_cnt"] or 0) if inv_stat else 0,
+        })
+    return results
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    base = get_base_url()
+    today_iso = datetime.now(IST_OFFSET).strftime("%Y-%m-%d")
+    db = get_db()
+
+    urls = [
+        (f"{base}/", "daily", "1.0"),
+        (f"{base}/pharmacies", "daily", "0.9"),
+        (f"{base}/medicines", "daily", "0.9"),
+        (f"{base}/about", "weekly", "0.8"),
+        (f"{base}/register", "monthly", "0.7"),
+        (f"{base}/login", "monthly", "0.5"),
+    ]
+
+    for shop in fetch_verified_shops_ssr(db, limit=200):
+        urls.append((f"{base}{shop['canonical_path']}", "daily", "0.8"))
+
+    seen_salts = set()
+    for slug in COMMON_CLINICAL_SALTS:
+        seen_salts.add(slug)
+        urls.append((f"{base}/salt/{slug}", "weekly", "0.8"))
+
+    extra_salts = db.execute("""
+        SELECT salt_composition, COUNT(*) AS c
+        FROM medicine_catalog
+        WHERE salt_composition IS NOT NULL AND salt_composition != ''
+        GROUP BY salt_composition
+        ORDER BY c DESC
+        LIMIT 35
+    """).fetchall()
+    for row in extra_salts:
+        s_slug = salt_slug(row["salt_composition"])
+        if s_slug and len(s_slug) >= 3 and s_slug not in seen_salts:
+            seen_salts.add(s_slug)
+            urls.append((f"{base}/salt/{s_slug}", "weekly", "0.7"))
+
+    xml_items = []
+    for loc, freq, prio in urls:
+        xml_items.append(
+            "  <url>\n"
+            f"    <loc>{xml_escape(loc)}</loc>\n"
+            f"    <lastmod>{today_iso}</lastmod>\n"
+            f"    <changefreq>{freq}</changefreq>\n"
+            f"    <priority>{prio}</priority>\n"
+            "  </url>"
+        )
+    xml_doc = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "\n".join(xml_items)
+        + "\n</urlset>\n"
+    )
+    return Response(xml_doc, mimetype="application/xml; charset=utf-8")
+
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    db = get_db()
+    expire_stale_reservations(db)
+    initial_q = request.args.get("q", "").strip()
+    initial_city = request.args.get("city", "").strip()
+
+    params = []
+    where_clauses = ["s.status = 'Verified'", "i.stock_quantity > 0"]
+    if initial_q:
+        like_q = f"%{initial_q}%"
+        where_clauses.append("(LOWER(i.med_name) LIKE LOWER(?) OR LOWER(i.salt_composition) LIKE LOWER(?))")
+        params.extend([like_q, like_q])
+    if initial_city:
+        where_clauses.append("LOWER(COALESCE(s.city, '')) LIKE LOWER(?)")
+        params.append(f"%{initial_city}%")
+
+    where_sql = " AND ".join(where_clauses)
+    inv_rows = db.execute(f"""
+        SELECT
+            i.id AS med_id,
+            i.med_name,
+            i.salt_composition,
+            i.dosage,
+            i.price,
+            i.stock_quantity,
+            i.rx_required,
+            s.id AS shop_id,
+            s.name AS shop_name,
+            s.city AS shop_city,
+            s.opening_hours,
+            COALESCE(SUM(CASE WHEN r.status = 'Pending' THEN r.quantity ELSE 0 END), 0) AS reserved_qty
+        FROM inventory i
+        JOIN shops s ON s.id = i.shop_id
+        LEFT JOIN reservations r ON r.inventory_id = i.id AND r.status = 'Pending'
+        WHERE {where_sql}
+        GROUP BY i.id, s.id
+        ORDER BY i.price ASC, i.id ASC
+        LIMIT 8
+    """, tuple(params)).fetchall()
+
+    ssr_inventory = []
+    for row in inv_rows:
+        d = dict(row)
+        avail = max(0, int(d["stock_quantity"] or 0) - int(d["reserved_qty"] or 0))
+        d["available_quantity"] = avail
+        d["rx_flag"] = infer_rx_required(d.get("med_name"), d.get("salt_composition"), d.get("rx_required"))
+        d["shop_url"] = shop_canonical_path(d["shop_id"], d["shop_name"])
+        d["salt_url"] = f"/salt/{salt_slug(d['salt_composition'])}" if d.get("salt_composition") else "/medicines"
+        ssr_inventory.append(d)
+
+    stats = fetch_platform_ssr_stats(db)
+    verified_shops = fetch_verified_shops_ssr(db, limit=6)
+    featured_salts = fetch_featured_salts_ssr(db, limit=8)
+
+    return render_template(
+        "index.html",
+        initial_query=initial_q,
+        initial_city=initial_city,
+        ssr_inventory=ssr_inventory,
+        ssr_shops=verified_shops,
+        ssr_salts=featured_salts,
+        ssr_stats=stats,
+        ssr_faqs=HOME_FAQS,
+        canonical_url=build_canonical_url("/"),
+    )
+
+
+@app.route("/pharmacies")
+def pharmacies_directory():
+    db = get_db()
+    city_filter = request.args.get("city", "").strip()
+    shops = fetch_verified_shops_ssr(db, limit=100)
+    if city_filter:
+        shops = [s for s in shops if city_filter.lower() in (s.get("city_display") or "").lower()]
+    stats = fetch_platform_ssr_stats(db)
+    return render_template(
+        "pharmacies.html",
+        shops=shops,
+        city_filter=city_filter,
+        ssr_stats=stats,
+        canonical_url=build_canonical_url("/pharmacies"),
+    )
+
+
+@app.route("/pharmacy/<int:shop_id>")
+@app.route("/pharmacy/<int:shop_id>-<slug>")
+def pharmacy_detail(shop_id, slug=None):
+    db = get_db()
+    expire_stale_reservations(db)
+    shop_row = db.execute(
+        "SELECT id, name, city, lat, lng, phone, opening_hours, license_number, status FROM shops WHERE id = ?",
+        (shop_id,),
+    ).fetchone()
+    if not shop_row or shop_row["status"] != "Verified":
+        return render_not_found("This pharmacy could not be found or has not completed Drug-License verification.")
+
+    expected_slug = slugify_text(shop_row["name"])
+    canonical_path = f"/pharmacy/{shop_id}-{expected_slug}"
+    if slug != expected_slug:
+        return redirect(canonical_path, code=301)
+
+    shop = dict(shop_row)
+    is_24x7, is_open_now = evaluate_shop_open_status(shop.get("opening_hours"))
+    shop["is_24x7"] = is_24x7
+    shop["is_open_now"] = is_open_now
+    shop["city_display"] = (shop.get("city") or "Patna").strip() or "Patna"
+
+    inv_rows = db.execute("""
+        SELECT
+            i.id,
+            i.med_name,
+            i.salt_composition,
+            i.dosage,
+            i.price,
+            i.stock_quantity,
+            i.rx_required,
+            i.expiry_date,
+            COALESCE(SUM(CASE WHEN r.status = 'Active' THEN r.quantity ELSE 0 END), 0) AS reserved_qty
+        FROM inventory i
+        LEFT JOIN reservations r ON r.inventory_id = i.id AND r.status = 'Active'
+        WHERE i.shop_id = ?
+        GROUP BY i.id
+        ORDER BY i.med_name ASC
+    """, (shop_id,)).fetchall()
+
+    medicines = []
+    for r in inv_rows:
+        d = dict(r)
+        d["available_quantity"] = max(0, int(d["stock_quantity"] or 0) - int(d["reserved_qty"] or 0))
+        d["rx_flag"] = infer_rx_required(d.get("med_name"), d.get("salt_composition"), d.get("rx_required"))
+        d["salt_url"] = f"/salt/{salt_slug(d['salt_composition'])}" if d.get("salt_composition") else "/medicines"
+        medicines.append(d)
+
+    other_shops = [s for s in fetch_verified_shops_ssr(db, limit=6) if s["id"] != shop_id][:4]
+    return render_template(
+        "pharmacy_detail.html",
+        shop=shop,
+        medicines=medicines,
+        other_shops=other_shops,
+        canonical_url=build_canonical_url(canonical_path),
+    )
+
+
+@app.route("/medicines")
+def medicines_directory():
+    db = get_db()
+    q = request.args.get("q", "").strip()
+    generic_only = request.args.get("generic", "").lower() in ("1", "true", "yes")
+    stats = fetch_platform_ssr_stats(db)
+    featured_salts = fetch_featured_salts_ssr(db, limit=10)
+
+    params = []
+    clauses = []
+    if q:
+        like_q = f"%{q}%"
+        clauses.append("(LOWER(med_name) LIKE LOWER(?) OR LOWER(salt_composition) LIKE LOWER(?))")
+        params.extend([like_q, like_q])
+    if generic_only:
+        clauses.append("is_generic = 1")
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+    cat_rows = db.execute(f"""
+        SELECT id, med_name, manufacturer, salt_composition, pack_size, mrp, is_generic, rx_required, source
+        FROM medicine_catalog
+        {where_sql}
+        ORDER BY is_generic DESC, mrp ASC, id ASC
+        LIMIT 36
+    """, tuple(params)).fetchall()
+
+    catalog_items = []
+    for r in cat_rows:
+        d = dict(r)
+        d["rx_flag"] = infer_rx_required(d.get("med_name"), d.get("salt_composition"), d.get("rx_required"))
+        d["salt_url"] = f"/salt/{salt_slug(d['salt_composition'])}" if d.get("salt_composition") else "/medicines"
+        catalog_items.append(d)
+
+    return render_template(
+        "medicines.html",
+        q=q,
+        generic_only=generic_only,
+        ssr_stats=stats,
+        featured_salts=featured_salts,
+        catalog_items=catalog_items,
+        canonical_url=build_canonical_url("/medicines"),
+    )
+
+
+@app.route("/salt/<slug>")
+def salt_detail(slug):
+    clean_slug = slugify_text(slug)
+    if clean_slug != slug:
+        return redirect(f"/salt/{clean_slug}", code=301)
+
+    db = get_db()
+    expire_stale_reservations(db)
+    search_phrase = clean_slug.replace("-", " ")
+    like_term = f"%{search_phrase}%"
+
+    curated = COMMON_CLINICAL_SALTS.get(clean_slug)
+
+    cat_rows = db.execute("""
+        SELECT id, med_name, manufacturer, salt_composition, pack_size, mrp, is_generic, rx_required, source
+        FROM medicine_catalog
+        WHERE LOWER(salt_composition) LIKE LOWER(?) OR LOWER(med_name) LIKE LOWER(?)
+        ORDER BY is_generic DESC, mrp ASC
+        LIMIT 40
+    """, (like_term, like_term)).fetchall()
+
+    inv_rows = db.execute("""
+        SELECT
+            i.id,
+            i.med_name,
+            i.salt_composition,
+            i.dosage,
+            i.price,
+            i.stock_quantity,
+            i.rx_required,
+            s.id AS shop_id,
+            s.name AS shop_name,
+            s.city AS shop_city,
+            COALESCE(SUM(CASE WHEN r.status = 'Pending' THEN r.quantity ELSE 0 END), 0) AS reserved_qty
+        FROM inventory i
+        JOIN shops s ON s.id = i.shop_id
+        LEFT JOIN reservations r ON r.inventory_id = i.id AND r.status = 'Pending'
+        WHERE s.status = 'Verified'
+          AND (LOWER(i.salt_composition) LIKE LOWER(?) OR LOWER(i.med_name) LIKE LOWER(?))
+        GROUP BY i.id, s.id
+        ORDER BY i.price ASC
+        LIMIT 20
+    """, (like_term, like_term)).fetchall()
+
+    if not curated and not cat_rows and not inv_rows:
+        return render_not_found(f"No verified formulations or active salt records matched '{search_phrase}'.")
+
+    display_name = (
+        curated["display_name"]
+        if curated
+        else (cat_rows[0]["salt_composition"] if cat_rows and cat_rows[0]["salt_composition"] else search_phrase.title())
+    )
+    rx_req = curated["rx_required"] if curated else infer_rx_required("", display_name, 0)
+    therapeutic_class = curated["therapeutic_class"] if curated else ("Schedule H Prescription Salt" if rx_req else "Active Pharmaceutical Ingredient")
+    summary_text = (
+        curated["summary"]
+        if curated
+        else f"Standardized pharmaceutical formulations containing {display_name} listed across Indian branded manufacturers and PMBJP Jan Aushadhi generic stores."
+    )
+    safety_note = (
+        curated["safety_note"]
+        if curated
+        else "Verify tablet strength and dosage schedule with a registered physician or licensed pharmacist before substituting brands."
+    )
+
+    catalog_list = []
+    gen_prices = []
+    brand_prices = []
+    for r in cat_rows:
+        d = dict(r)
+        mrp_val = float(d.get("mrp") or 0.0)
+        if mrp_val > 0:
+            if d.get("is_generic"):
+                gen_prices.append(mrp_val)
+            else:
+                brand_prices.append(mrp_val)
+        d["rx_flag"] = infer_rx_required(d.get("med_name"), d.get("salt_composition"), d.get("rx_required"))
+        catalog_list.append(d)
+
+    local_stock = []
+    for r in inv_rows:
+        d = dict(r)
+        d["available_quantity"] = max(0, int(d["stock_quantity"] or 0) - int(d["reserved_qty"] or 0))
+        d["shop_url"] = shop_canonical_path(d["shop_id"], d["shop_name"])
+        local_stock.append(d)
+
+    min_gen = round(min(gen_prices), 2) if gen_prices else None
+    max_brand = round(max(brand_prices), 2) if brand_prices else None
+    savings_pct = (
+        round(((max_brand - min_gen) / max_brand) * 100.0, 1)
+        if (min_gen and max_brand and max_brand > min_gen)
+        else None
+    )
+
+    salt_faqs = [
+        {
+            "question": f"Can I substitute a branded {display_name} medicine with a Jan Aushadhi generic?",
+            "answer": f"Formulations sharing the exact active salt ({display_name}), strength, and dosage form deliver the same active pharmaceutical ingredient. Confirm strength equivalence and release profile (immediate vs sustained release) with your pharmacist before switching.",
+        },
+        {
+            "question": f"Is a doctor's prescription required to buy {display_name} in India?",
+            "answer": (
+                f"Yes. {display_name} falls under CDSCO Schedule H regulations and requires a valid prescription presented at pharmacy pickup."
+                if rx_req
+                else f"Standard over-the-counter strengths of {display_name} are dispensed by licensed pharmacies, though combination or higher-dose packs may require a prescription."
+            ),
+        },
+    ]
+
+    related_salts = [s for s in fetch_featured_salts_ssr(db, limit=7) if s["slug"] != clean_slug][:6]
+
+    return render_template(
+        "salt_detail.html",
+        slug=clean_slug,
+        search_phrase=search_phrase,
+        display_name=display_name,
+        therapeutic_class=therapeutic_class,
+        rx_required=rx_req,
+        summary_text=summary_text,
+        safety_note=safety_note,
+        min_gen=min_gen,
+        max_brand=max_brand,
+        savings_pct=savings_pct,
+        catalog_list=catalog_list,
+        local_stock=local_stock,
+        salt_faqs=salt_faqs,
+        related_salts=related_salts,
+        canonical_url=build_canonical_url(f"/salt/{clean_slug}"),
+    )
+
+
+@app.route("/about")
+def about_page():
+    db = get_db()
+    stats = fetch_platform_ssr_stats(db)
+    verified_shops = fetch_verified_shops_ssr(db, limit=6)
+    featured_salts = fetch_featured_salts_ssr(db, limit=6)
+    return render_template(
+        "about.html",
+        ssr_stats=stats,
+        ssr_shops=verified_shops,
+        ssr_salts=featured_salts,
+        canonical_url=build_canonical_url("/about"),
+    )
+
+
+@app.route("/api/pickup-qr.svg")
+def api_pickup_qr_svg():
+    raw_code = (request.args.get("code") or "MF-0000").strip().upper()
+    clean_code = re.sub(r"[^A-Z0-9-]", "", raw_code)[:20] or "MF-0000"
+    verify_url = build_canonical_url(f"/verify-hold/{clean_code}")
+    try:
+        import segno
+
+        qr = segno.make(verify_url, error="m")
+        buf = io.BytesIO()
+        qr.save(buf, kind="svg", scale=5, border=2, dark="#0f766e", light="#ffffff")
+        svg_bytes = buf.getvalue()
+    except Exception:
+        fallback_svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="164" height="164" viewBox="0 0 164 164">'
+            f'<rect width="164" height="164" rx="12" fill="#f0fdfa" stroke="#0f766e" stroke-width="3"/>'
+            f'<text x="82" y="76" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#0f766e">COUNTER HOLD</text>'
+            f'<text x="82" y="102" text-anchor="middle" font-family="monospace" font-weight="bold" font-size="20" fill="#134e4a">{xml_escape(clean_code)}</text>'
+            f"</svg>"
+        )
+        svg_bytes = fallback_svg.encode("utf-8")
+
+    res = Response(svg_bytes, mimetype="image/svg+xml; charset=utf-8")
+    res.headers["Cache-Control"] = "public, max-age=3600"
+    return res
+
+
+@app.route("/verify-hold/<pickup_code>")
+def verify_hold_pass(pickup_code):
+    clean_code = re.sub(r"[^A-Z0-9-]", "", (pickup_code or "").strip().upper())[:20]
+    if not clean_code:
+        return render_not_found("Invalid counter pickup code.")
+
+    db = get_db()
+    expire_stale_reservations(db)
+    row = db.execute("""
+        SELECT
+            r.id AS reservation_id,
+            r.customer_phone,
+            r.customer_name,
+            COALESCE(r.quantity, 1) AS quantity,
+            COALESCE(r.status, 'Pending') AS status,
+            r.pickup_code,
+            r.created_at,
+            r.expires_at,
+            i.med_name,
+            i.salt_composition,
+            i.dosage,
+            i.price,
+            i.rx_required,
+            s.id AS shop_id,
+            s.name AS shop_name,
+            s.city
+        FROM reservations r
+        JOIN inventory i ON i.id = r.inventory_id
+        JOIN shops s ON s.id = i.shop_id
+        WHERE UPPER(r.pickup_code) = ?
+        ORDER BY r.id DESC
+        LIMIT 1
+    """, (clean_code,)).fetchone()
+    if not row:
+        return render_not_found(f"No counter reservation matched pickup code '{clean_code}'.")
+
+    d = dict(row)
+    digits = normalize_phone_digits(d.get("customer_phone") or "")
+    d["masked_phone"] = f"******{digits[-4:]}" if len(digits) >= 4 else "Verified Customer"
+    qty = int(d.get("quantity") or 1)
+    unit_price = float(d.get("price") or 0.0)
+    d["total_price"] = round(qty * unit_price, 2)
+    d["rx_required"] = infer_rx_required(d.get("med_name"), d.get("salt_composition"), d.get("rx_required"))
+    d["shop_url"] = shop_canonical_path(d["shop_id"], d["shop_name"])
+    return render_template(
+        "verify_hold.html",
+        hold=d,
+        canonical_url=build_canonical_url(f"/verify-hold/{clean_code}"),
+    )
 
 
 @app.route("/api/shops")

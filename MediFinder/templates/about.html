@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <meta name="description" content="Learn how MEDI-Finder verifies local pharmacy Drug Licenses, curates 11,407 Indian branded and PMBJP Jan Aushadhi medicine records, and documents the 71.42% generic MRP gap.">
+    {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+    <link rel="canonical" href="{{ canonical_url }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="About MEDI-Finder, Author Bio & Empirical Generic MRP Study">
+    <meta property="og:description" content="Clinical data methodology, Drug-License store verification standards, and press-ready findings across 11,407 Indian medicines.">
+    <meta property="og:url" content="{{ canonical_url }}">
+    <meta property="og:image" content="{{ base_url }}/static/images/medifinder-og.webp">
+    <title>About MEDI-Finder, Editorial Bio &amp; Data Methodology</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/static/icons/icon-192.svg">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261128-seo">
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": base_url ~ "/"},
+            {"@type": "ListItem", "position": 2, "name": "About & Editorial Policy", "item": canonical_url}
+        ]
+    })|safe }}</script>
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "AboutPage",
+        "name": "About MEDI-Finder & Clinical Data Methodology",
+        "url": canonical_url,
+        "mainEntity": {
+            "@type": "Organization",
+            "name": "MEDI-Finder Engineering & Clinical Data Team",
+            "url": base_url ~ "/",
+            "logo": base_url ~ "/static/images/editorial-review-badge.webp",
+            "parentOrganization": {
+                "@type": "CollegeOrUniversity",
+                "name": "Amity Institute of Information Technology, Amity University Patna"
+            }
+        }
+    })|safe }}</script>
+</head>
+<body class="ambient-bg">
+
+<nav class="navbar navbar-expand-lg glass-nav sticky-top shadow-sm">
+    <div class="container">
+        <a class="navbar-brand fw-bold fs-4 text-primary d-inline-flex align-items-center gap-2" href="/">
+            <span class="brand-mark-badge" aria-hidden="true"><i class="bi bi-capsule-pill fs-5"></i></span>
+            <span>MedFinder</span>
+        </a>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="/" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Live Search</a>
+            <a href="/pharmacies" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Pharmacies</a>
+            <a href="/medicines" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Salt Catalog</a>
+            <a href="/register" class="btn btn-sm btn-primary text-white nav-action-btn px-3 rounded-pill fw-semibold">Register Store</a>
+            <button type="button" class="btn btn-sm glass-card nav-action-btn px-3 rounded-pill" onclick="toggleTheme()" title="Toggle Theme" aria-label="Toggle color theme">
+                <i id="theme-toggle-icon" class="bi bi-moon-stars-fill text-dark" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+</nav>
+
+<main class="container py-4">
+    <nav aria-label="Breadcrumb" class="breadcrumb-bar mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none">Home</a></li>
+            <li class="breadcrumb-item active" aria-current="page">About &amp; Editorial Policy</li>
+        </ol>
+    </nav>
+
+    <header class="card glass-card p-4 mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <span class="badge bg-primary-subtle text-primary border border-primary rounded-pill px-3 py-1 mb-2">
+                    Engineering &amp; Clinical Transparency
+                </span>
+                <h1 class="h2 fw-bold text-primary mb-2">About MEDI-Finder &amp; Data Verification Standards</h1>
+                <p class="text-muted mb-0">
+                    MEDI-Finder is a hyperlocal medicine inventory and generic salt transparency platform developed at Amity Institute of Information Technology (AIIT), Amity University Patna. It connects walk-in patients directly with Drug-License verified neighborhood pharmacies during urgent prescriptions.
+                </p>
+            </div>
+            <div class="col-lg-4">
+                <img src="/static/images/how-medifinder-works.webp" alt="Diagram showing MEDI-Finder 3-step search, generic MRP comparison, and 2-hour pickup code workflow" width="640" height="360" class="seo-figure-webp shadow-sm" decoding="async">
+            </div>
+        </div>
+    </header>
+
+    <section class="card glass-card p-4 mb-4" aria-labelledby="author-bio-heading">
+        <div class="d-flex flex-wrap align-items-start gap-3">
+            <img src="/static/images/editorial-review-badge.webp" alt="MEDI-Finder engineering and pharmacy data verification badge" width="72" height="72" class="editorial-avatar-webp" decoding="async">
+            <div class="flex-grow-1">
+                <h2 id="author-bio-heading" class="h4 fw-bold text-primary mb-1">Author &amp; Data Engineering Bio</h2>
+                <p class="small fw-semibold text-muted mb-2">
+                    MEDI-Finder Systems &amp; Pharmaceutical Data Team &middot; AIIT, Amity University Patna &middot; Last Reviewed: November 2026
+                </p>
+                <p class="text-muted mb-2">
+                    Our engineering team maintains the dual SQLite3 and Supabase PostgreSQL 17 inventory architecture, salt synonym normalization engine, and CDSCO Schedule H safety ruleset. Every medicine entry is cross-referenced against public Indian retail formulation records, Pradhan Mantri Bhartiya Janaushadhi Pariyojana (PMBJP) MRP schedules, NIH National Library of Medicine RxNorm concept identifiers (RxCUI), and openFDA drug-labeling warnings.
+                </p>
+                <ul class="small text-muted mb-0">
+                    <li><strong>Store Verification Policy:</strong> Unverified stores cannot publish searchable inventory until state Drug License numbers and storefront photographs pass manual review.</li>
+                    <li><strong>Zero Paid Ranking Bias:</strong> Search results sort strictly by Haversine/OSRM distance, lowest ₹ MRP, or live unit count &mdash; never by sponsored placement.</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <section class="card glass-card p-4" aria-labelledby="press-study-heading">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-7">
+                <h2 id="press-study-heading" class="h4 fw-bold text-primary mb-2">Press &amp; Research Fact Sheet: India Branded vs. Jan Aushadhi Generic MRP Study</h2>
+                <p class="text-muted mb-3">
+                    Healthcare journalists, researchers, and policy writers may cite MEDI-Finder's open catalog benchmark comparing retail branded packs against chemically identical PMBJP Jan Aushadhi generic salts:
+                </p>
+                <ul class="small text-muted mb-3">
+                    <li><strong>Sample Size:</strong> 11,407 standardized Indian pharmaceutical formulations (9,431 branded retail formulations + 1,976 PMBJP Jan Aushadhi generic formulations).</li>
+                    <li><strong>Branded Retail Pack Mean MRP:</strong> ₹{{ '%.2f'|format(ssr_stats.branded_avg) }} per pack.</li>
+                    <li><strong>PMBJP Jan Aushadhi Generic Mean MRP:</strong> ₹{{ '%.2f'|format(ssr_stats.generic_avg) }} per pack.</li>
+                    <li><strong>Measured Generic Price Reduction:</strong> <strong>{{ ssr_stats.savings_pct }}% lower average MRP</strong> for bioequivalent active pharmaceutical salts.</li>
+                </ul>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="/medicines" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold">Inspect Full Catalog</a>
+                    <a href="/pharmacies" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">Browse Verified Pharmacies</a>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <img src="/static/images/jan-aushadhi-savings.webp" alt="Empirical price comparison bar chart showing 71.42 percent lower average MRP in PMBJP Jan Aushadhi generic medicines" width="640" height="360" class="seo-figure-webp shadow-sm" loading="lazy" decoding="async">
+            </div>
+        </div>
+    </section>
+</main>
+
+{% include "_seo_footer.html" %}
+<script src="/static/js/main.js?v=20261128-seo" defer></script>
+</body>
+</html>

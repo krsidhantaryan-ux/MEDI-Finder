@@ -6,23 +6,27 @@
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="theme-color" content="#0f766e">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Pharmacy Dashboard - MedFinder</title>
+    <meta name="description" content="Pharmacist inventory management dashboard for live medicine stock, ₹ MRP updates, CSV imports, and 2-hour customer counter holds.">
+    <link rel="canonical" href="{{ canonical_url }}">
+    <title>Pharmacy Inventory Dashboard | MEDI-Finder</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/static/icons/icon-192.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css?v=20261123-14" />
+    <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css?v=20261128-seo" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
-    <link rel="stylesheet" href="/static/css/style.css?v=20261123-14">
-    <script src="/static/vendor/leaflet/leaflet.js?v=20261123-14"></script>
+    <link rel="stylesheet" href="/static/css/style.css?v=20261128-seo">
+    <script src="/static/vendor/leaflet/leaflet.js?v=20261128-seo"></script>
 </head>
 <body class="ambient-bg pb-5">
 
 <nav class="navbar navbar-expand-lg glass-nav sticky-top mb-4 shadow-sm">
     <div class="container">
-        <span class="navbar-brand fw-bold text-primary d-inline-flex align-items-center gap-2">
+        <h1 class="h5 navbar-brand fw-bold text-primary d-inline-flex align-items-center gap-2 mb-0">
             <span class="brand-mark-badge" aria-hidden="true"><i class="bi bi-shop"></i></span>
             <span>{% if shop %}{{ shop.name }}{% else %}Shop Dashboard{% endif %}</span>
-        </span>
+        </h1>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <button type="button" class="btn btn-sm glass-card nav-action-btn px-3 rounded-pill me-1" onclick="toggleTheme()" title="Toggle Theme" aria-label="Toggle color theme">
                 <i id="theme-toggle-icon" class="bi bi-moon-stars-fill text-dark" aria-hidden="true"></i>
@@ -346,9 +350,14 @@
                 </div>
 
                 <!-- Customer Hold Requests -->
-                <h6 class="fw-bold mt-4 mb-2 text-dark"><i class="bi bi-clock-history me-1 text-warning"></i> Customer Hold Requests (2 Hours)</h6>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-2">
+                    <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-clock-history me-1 text-warning"></i> Customer Hold Requests (2 Hours)</h6>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="search" id="dashboard-hold-code-filter" class="form-control form-control-sm glass-input rounded-pill px-3" style="width: 230px;" placeholder="Filter MF-XXXX code or phone…" aria-label="Filter hold requests by pickup code or phone" oninput="filterDashboardHoldRows(this.value)">
+                    </div>
+                </div>
                 <div class="table-responsive">
-                    <table class="table table-sm table-glass border align-middle mb-0">
+                    <table class="table table-sm table-glass border align-middle mb-0" id="dashboard-holds-table">
                         <thead>
                             <tr>
                                 <th>Pickup Code</th>
@@ -663,6 +672,19 @@
 
     // Background poll every 15 seconds for live customer holds
     setInterval(function() { refreshDashboardSummary(false); }, 15000);
+
+    function filterDashboardHoldRows(raw) {
+        var q = String(raw || '').trim().toUpperCase();
+        var tbl = document.getElementById('dashboard-holds-table');
+        if (!tbl) return;
+        tbl.querySelectorAll('tbody tr').forEach(function(tr) {
+            if (!q || tr.children.length < 2) {
+                tr.style.display = '';
+                return;
+            }
+            tr.style.display = tr.textContent.toUpperCase().indexOf(q) !== -1 ? '' : 'none';
+        });
+    }
 
     // Wire Edit Medicine Modal buttons
     document.addEventListener('DOMContentLoaded', function() {
