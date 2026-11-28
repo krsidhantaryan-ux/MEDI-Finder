@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <meta name="description" content="Explore 11,407 Indian branded medicines and PMBJP Jan Aushadhi generic equivalents on MEDI-Finder. Compare active pharmaceutical salts, ₹ MRP savings, and Schedule H rules.">
+    {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+    <link rel="canonical" href="{{ canonical_url }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Indian Medicine & Jan Aushadhi Generic Salt Catalog | MEDI-Finder">
+    <meta property="og:description" content="Compare ₹ MRP across Indian branded formulations and PMBJP Jan Aushadhi generic salts (71.42% lower average generic MRP).">
+    <meta property="og:url" content="{{ canonical_url }}">
+    <meta property="og:image" content="{{ base_url }}/static/images/jan-aushadhi-savings.webp">
+    <title>Indian Medicine &amp; Jan Aushadhi Generic Salt Catalog | MEDI-Finder</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/static/icons/icon-192.svg">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261128-seo">
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": base_url ~ "/"},
+            {"@type": "ListItem", "position": 2, "name": "Medicine & Generic Salt Catalog", "item": canonical_url}
+        ]
+    })|safe }}</script>
+</head>
+<body class="ambient-bg">
+
+<nav class="navbar navbar-expand-lg glass-nav sticky-top shadow-sm">
+    <div class="container">
+        <a class="navbar-brand fw-bold fs-4 text-primary d-inline-flex align-items-center gap-2" href="/">
+            <span class="brand-mark-badge" aria-hidden="true"><i class="bi bi-capsule-pill fs-5"></i></span>
+            <span>MedFinder</span>
+        </a>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="/" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Live Search</a>
+            <a href="/pharmacies" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Pharmacies</a>
+            <a href="/about" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">About</a>
+            <button type="button" class="btn btn-sm glass-card nav-action-btn px-3 rounded-pill" onclick="toggleTheme()" title="Toggle Theme" aria-label="Toggle color theme">
+                <i id="theme-toggle-icon" class="bi bi-moon-stars-fill text-dark" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+</nav>
+
+<main class="container py-4">
+    <nav aria-label="Breadcrumb" class="breadcrumb-bar mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none">Home</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Medicine &amp; Generic Salt Catalog</li>
+        </ol>
+    </nav>
+
+    <header class="card glass-card p-4 mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-7">
+                <span class="badge bg-primary-subtle text-primary border border-primary rounded-pill px-3 py-1 mb-2">
+                    CDSCO Branded Formulations + PMBJP Jan Aushadhi Generics
+                </span>
+                <h1 class="h2 fw-bold text-primary mb-2">Indian Medicine &amp; Active Generic Salt Catalog</h1>
+                <p class="text-muted mb-3">
+                    Search active pharmaceutical salts and official ₹ MRP packs across branded manufacturers (average ₹{{ '%.2f'|format(ssr_stats.branded_avg) }}) and PMBJP Jan Aushadhi generic equivalents (average ₹{{ '%.2f'|format(ssr_stats.generic_avg) }} &mdash; {{ ssr_stats.savings_pct }}% lower average MRP).
+                </p>
+                <form method="GET" action="/medicines" class="row g-2 align-items-center">
+                    <div class="col-sm-7">
+                        <label for="catalog-q" class="visually-hidden">Search brand or active salt</label>
+                        <input type="text" id="catalog-q" name="q" value="{{ q }}" class="form-control glass-input rounded-pill px-3" placeholder="Filter catalog by brand or salt (e.g. Paracetamol)">
+                    </div>
+                    <div class="col-sm-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="gen-only" name="generic" value="1" {% if generic_only %}checked{% endif %}>
+                            <label class="form-check-label small fw-semibold" for="gen-only">Jan Aushadhi only</label>
+                        </div>
+                    </div>
+                    <div class="col-sm-2">
+                        <button type="submit" class="btn btn-primary w-100 rounded-pill fw-semibold">Search</button>
+                    </div>
+                </form>
+            </div>
+            <div class="col-lg-5">
+                <img src="/static/images/jan-aushadhi-savings.webp" alt="Bar chart comparing Indian branded medicine average MRP of Rs 427.45 against PMBJP Jan Aushadhi generic average MRP of Rs 122.16" width="640" height="360" class="seo-figure-webp shadow-sm" decoding="async">
+            </div>
+        </div>
+    </header>
+
+    <section class="mb-4" aria-labelledby="salts-heading">
+        <h2 id="salts-heading" class="h4 fw-bold mb-3">Essential Active Pharmaceutical Salt Guides</h2>
+        <div class="row g-3">
+            {% for s in featured_salts %}
+            <div class="col-md-6 col-lg-3">
+                <article class="card glass-card p-3 h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <h3 class="h6 fw-bold mb-1">
+                            <a href="/salt/{{ s.slug }}" class="text-decoration-none text-primary">{{ s.display_name }}</a>
+                        </h3>
+                        <p class="small text-muted mb-2">{{ s.therapeutic_class }}</p>
+                    </div>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center small pt-2 border-top">
+                        {% if s.min_gen_mrp %}
+                        <span class="fw-bold text-success">Generic from ₹{{ '%.2f'|format(s.min_gen_mrp) }}</span>
+                        {% else %}
+                        <span class="text-muted">View formulations</span>
+                        {% endif %}
+                        <a href="/salt/{{ s.slug }}" class="fw-semibold text-decoration-none">Compare &rarr;</a>
+                    </div>
+                </article>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="card glass-card p-4" aria-labelledby="catalog-table-heading">
+        <h2 id="catalog-table-heading" class="h4 fw-bold text-primary mb-3">
+            {% if q %}Catalog Formulations Matching "{{ q }}"{% else %}Reference Branded &amp; PMBJP Generic Formulations{% endif %}
+        </h2>
+        <div class="table-responsive">
+            <table class="table table-glass align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Medicine / Generic Name</th>
+                        <th>Active Salt</th>
+                        <th>Pack Size</th>
+                        <th>Category</th>
+                        <th>Official MRP</th>
+                        <th class="text-end">Local Stock</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in catalog_items %}
+                    <tr>
+                        <td>
+                            <div class="fw-bold">{{ item.med_name }}</div>
+                            {% if item.manufacturer %}<small class="text-muted">{{ item.manufacturer }}</small>{% endif %}
+                        </td>
+                        <td>
+                            {% if item.salt_composition %}
+                            <a href="{{ item.salt_url }}" class="small text-decoration-none fw-semibold">{{ item.salt_composition }}</a>
+                            {% else %}
+                            <span class="small text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-muted">{{ item.pack_size or 'Standard Pack' }}</td>
+                        <td>
+                            {% if item.is_generic %}
+                            <span class="badge bg-success-subtle text-success border border-success rounded-pill">PMBJP Generic</span>
+                            {% else %}
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill">Branded</span>
+                            {% endif %}
+                        </td>
+                        <td class="fw-bold text-success">₹{{ '%.2f'|format(item.mrp or 0) }}</td>
+                        <td class="text-end">
+                            <a href="/?q={{ item.med_name|urlencode }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">Find Nearby</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted">No catalog formulations matched your filter. <a href="/medicines">Reset catalog search</a>.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+{% include "_seo_footer.html" %}
+<script src="/static/js/main.js?v=20261128-seo" defer></script>
+</body>
+</html>

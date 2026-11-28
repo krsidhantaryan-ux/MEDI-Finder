@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <meta name="description" content="Browse Drug-License verified neighborhood pharmacies on MEDI-Finder. Compare live medicine SKU counts, opening hours, 24x7 availability, and 2-hour counter holds.">
+    {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+    <link rel="canonical" href="{{ canonical_url }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Verified Neighborhood Pharmacies Directory | MEDI-Finder">
+    <meta property="og:description" content="Drug-License verified local pharmacies publishing live ₹ MRP inventory and 2-hour pickup holds.">
+    <meta property="og:url" content="{{ canonical_url }}">
+    <meta property="og:image" content="{{ base_url }}/static/images/medifinder-og.webp">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <title>Verified Neighborhood Pharmacies Directory | MEDI-Finder</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/static/icons/icon-192.svg">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261128-seo">
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": base_url ~ "/"},
+            {"@type": "ListItem", "position": 2, "name": "Verified Pharmacies", "item": canonical_url}
+        ]
+    })|safe }}</script>
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "name": "Verified Neighborhood Pharmacies Directory",
+        "url": canonical_url,
+        "description": "Directory of Drug-License verified neighborhood pharmacies with real-time medicine inventory and 2-hour counter holds."
+    })|safe }}</script>
+</head>
+<body class="ambient-bg">
+
+<nav class="navbar navbar-expand-lg glass-nav sticky-top shadow-sm">
+    <div class="container">
+        <a class="navbar-brand fw-bold fs-4 text-primary d-inline-flex align-items-center gap-2" href="/">
+            <span class="brand-mark-badge" aria-hidden="true"><i class="bi bi-capsule-pill fs-5"></i></span>
+            <span>MedFinder</span>
+        </a>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="/" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Live Search</a>
+            <a href="/medicines" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Salt Catalog</a>
+            <a href="/about" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">About</a>
+            <a href="/register" class="btn btn-sm btn-primary text-white nav-action-btn px-3 rounded-pill fw-semibold">Register Store</a>
+            <button type="button" class="btn btn-sm glass-card nav-action-btn px-3 rounded-pill" onclick="toggleTheme()" title="Toggle Theme" aria-label="Toggle color theme">
+                <i id="theme-toggle-icon" class="bi bi-moon-stars-fill text-dark" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+</nav>
+
+<main class="container py-4">
+    <nav aria-label="Breadcrumb" class="breadcrumb-bar mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none">Home</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Verified Pharmacies</li>
+        </ol>
+    </nav>
+
+    <header class="card glass-card p-4 mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <span class="badge bg-success-subtle text-success border border-success rounded-pill px-3 py-1 mb-2">
+                    <i class="bi bi-patch-check-fill me-1" aria-hidden="true"></i>Drug-License Verified Partner Network
+                </span>
+                <h1 class="h2 fw-bold text-primary mb-2">Verified Neighborhood Pharmacies</h1>
+                <p class="text-muted mb-3">
+                    Every listed pharmacy has submitted its state Drug License credentials and store-front verification before publishing live ₹ MRP inventory. Select any pharmacy below to inspect its current stock table or reserve a 2-hour counter hold.
+                </p>
+                <form method="GET" action="/pharmacies" class="row g-2" style="max-width: 480px;">
+                    <div class="col-8">
+                        <label for="city-filter-input" class="visually-hidden">Filter by city or locality</label>
+                        <input type="text" id="city-filter-input" name="city" value="{{ city_filter }}" class="form-control form-control-sm glass-input rounded-pill px-3" placeholder="Filter by city (e.g. Patna)">
+                    </div>
+                    <div class="col-4">
+                        <button type="submit" class="btn btn-sm btn-primary w-100 rounded-pill fw-semibold">Filter</button>
+                    </div>
+                </form>
+            </div>
+            <div class="col-lg-4">
+                <img src="/static/images/how-medifinder-works.webp" alt="Three-step walk-in pharmacy discovery and 2-hour counter hold diagram" width="640" height="360" class="seo-figure-webp shadow-sm" decoding="async">
+            </div>
+        </div>
+    </header>
+
+    <section aria-labelledby="pharmacy-grid-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <h2 id="pharmacy-grid-heading" class="h4 fw-bold mb-0">{{ shops|length }} Verified Stores Publishing Live Inventory</h2>
+            <a href="/register" class="small fw-semibold text-primary text-decoration-none"><i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Own a licensed pharmacy? Claim your listing</a>
+        </div>
+
+        <div class="row g-3">
+            {% for s in shops %}
+            <div class="col-md-6 col-lg-4">
+                <article class="card glass-card h-100 p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <h3 class="h5 fw-bold mb-0">
+                                <a href="{{ s.canonical_path }}" class="text-decoration-none text-primary">{{ s.name }}</a>
+                            </h3>
+                            {% if s.is_24x7 %}
+                                <span class="badge bg-success text-white rounded-pill">24&times;7 Open</span>
+                            {% elif s.is_open_now %}
+                                <span class="badge bg-success-subtle text-success border border-success rounded-pill">Open Now</span>
+                            {% else %}
+                                <span class="badge bg-secondary-subtle text-secondary rounded-pill">Verified</span>
+                            {% endif %}
+                        </div>
+                        <p class="small text-muted mb-2">
+                            <i class="bi bi-geo-alt-fill text-danger me-1" aria-hidden="true"></i>{{ s.city_display }}
+                            {% if s.opening_hours %}&middot; <i class="bi bi-clock me-1" aria-hidden="true"></i>{{ s.opening_hours }}{% endif %}
+                        </p>
+                        <div class="d-flex flex-wrap gap-2 small mb-3">
+                            <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-1">{{ s.medicine_count }} Live SKUs</span>
+                            {% if s.min_price %}
+                            <span class="badge bg-light text-dark border rounded-pill px-3 py-1">From ₹{{ '%.2f'|format(s.min_price) }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 pt-2 border-top">
+                        <a href="{{ s.canonical_path }}" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold flex-grow-1">View Live Stock</a>
+                        <a href="/?city={{ s.city_display|urlencode }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">Map View</a>
+                    </div>
+                </article>
+            </div>
+            {% else %}
+            <div class="col-12">
+                <div class="card glass-card p-4 text-center text-muted">
+                    No verified pharmacies matched "{{ city_filter }}". <a href="/pharmacies">Show all verified pharmacies</a>.
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+</main>
+
+{% include "_seo_footer.html" %}
+<script src="/static/js/main.js?v=20261128-seo" defer></script>
+</body>
+</html>

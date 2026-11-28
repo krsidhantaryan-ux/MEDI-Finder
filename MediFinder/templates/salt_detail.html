@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <meta name="description" content="Compare {{ display_name }} branded medicines, PMBJP Jan Aushadhi generic ₹ MRP substitutes, Schedule H prescription rules, and live nearby pharmacy stock on MEDI-Finder.">
+    {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+    <link rel="canonical" href="{{ canonical_url }}">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="{{ display_name }} - Generic Substitutes, ₹ MRP & Local Stock | MEDI-Finder">
+    <meta property="og:description" content="{{ summary_text }}">
+    <meta property="og:url" content="{{ canonical_url }}">
+    <meta property="og:image" content="{{ base_url }}/static/images/jan-aushadhi-savings.webp">
+    <title>{{ display_name }} &mdash; Generic Substitutes, ₹ MRP &amp; Live Stock | MEDI-Finder</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/static/icons/icon-192.svg">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261128-seo">
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": base_url ~ "/"},
+            {"@type": "ListItem", "position": 2, "name": "Medicine & Generic Salt Catalog", "item": base_url ~ "/medicines"},
+            {"@type": "ListItem", "position": 3, "name": display_name, "item": canonical_url}
+        ]
+    })|safe }}</script>
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "Drug",
+        "name": display_name,
+        "activeIngredient": display_name,
+        "drugClass": therapeutic_class,
+        "prescriptionStatus": "PrescriptionOnly" if rx_required else "OTC",
+        "description": summary_text,
+        "warning": safety_note,
+        "url": canonical_url
+    })|safe }}</script>
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {
+                "@type": "Question",
+                "name": salt_faqs[0].question,
+                "acceptedAnswer": {"@type": "Answer", "text": salt_faqs[0].answer}
+            },
+            {
+                "@type": "Question",
+                "name": salt_faqs[1].question,
+                "acceptedAnswer": {"@type": "Answer", "text": salt_faqs[1].answer}
+            }
+        ]
+    })|safe }}</script>
+</head>
+<body class="ambient-bg">
+
+<nav class="navbar navbar-expand-lg glass-nav sticky-top shadow-sm">
+    <div class="container">
+        <a class="navbar-brand fw-bold fs-4 text-primary d-inline-flex align-items-center gap-2" href="/">
+            <span class="brand-mark-badge" aria-hidden="true"><i class="bi bi-capsule-pill fs-5"></i></span>
+            <span>MedFinder</span>
+        </a>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="/" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Live Search</a>
+            <a href="/pharmacies" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Pharmacies</a>
+            <a href="/medicines" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Salt Catalog</a>
+            <button type="button" class="btn btn-sm glass-card nav-action-btn px-3 rounded-pill" onclick="toggleTheme()" title="Toggle Theme" aria-label="Toggle color theme">
+                <i id="theme-toggle-icon" class="bi bi-moon-stars-fill text-dark" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+</nav>
+
+<main class="container py-4">
+    <nav aria-label="Breadcrumb" class="breadcrumb-bar mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none">Home</a></li>
+            <li class="breadcrumb-item"><a href="/medicines" class="text-decoration-none">Medicine &amp; Generic Salt Catalog</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ display_name }}</li>
+        </ol>
+    </nav>
+
+    <article>
+        <header class="card glass-card p-4 mb-4">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="badge bg-primary-subtle text-primary border border-primary rounded-pill px-3 py-1">{{ therapeutic_class }}</span>
+                {% if rx_required %}
+                <span class="badge bg-warning-subtle text-warning border border-warning rounded-pill px-3 py-1">Schedule H &middot; Prescription Required</span>
+                {% else %}
+                <span class="badge bg-success-subtle text-success border border-success rounded-pill px-3 py-1">Licensed Pharmacy Dispensed</span>
+                {% endif %}
+            </div>
+            <h1 class="h2 fw-bold text-primary mb-2">{{ display_name }} &mdash; Generic Substitutes &amp; Local Stock</h1>
+            <p class="text-muted mb-3">{{ summary_text }}</p>
+            <div class="alert alert-warning rounded-3 py-2 px-3 small mb-3">
+                <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+                <strong>Pharmacist Safety Guidance:</strong> {{ safety_note }}
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <a href="/?q={{ search_phrase|urlencode }}" class="btn btn-primary rounded-pill px-4 fw-semibold">
+                    <i class="bi bi-compass me-1" aria-hidden="true"></i>Search Live Nearby Stock for {{ display_name }}
+                </a>
+                {% if min_gen %}
+                <span class="badge bg-success text-white rounded-pill px-3 py-2">Jan Aushadhi Generic from ₹{{ '%.2f'|format(min_gen) }}</span>
+                {% endif %}
+                {% if savings_pct %}
+                <span class="badge bg-light text-dark border rounded-pill px-3 py-2">Up to {{ savings_pct }}% below peak branded MRP</span>
+                {% endif %}
+            </div>
+        </header>
+
+        <section id="salt-live-bio-card" data-salt-query="{{ search_phrase }}" class="card glass-card p-4 mb-4" aria-labelledby="salt-bio-heading">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h2 id="salt-bio-heading" class="h5 fw-bold text-primary mb-0">
+                    <i class="bi bi-bezier2 me-1" aria-hidden="true"></i>Molecular Structure, WHO ATC Class &amp; Post-Market Safety
+                </h2>
+                <div class="d-flex flex-wrap gap-2">
+                    <span id="salt-page-atc-badge" class="badge bg-info-subtle text-info-emphasis border border-info rounded-pill px-3 py-1">
+                        NIH RxClass: {{ therapeutic_class }}
+                    </span>
+                    <span id="salt-page-recall-badge" class="badge bg-success-subtle text-success border border-success rounded-pill px-3 py-1">
+                        openFDA Enforcement: Checking…
+                    </span>
+                </div>
+            </div>
+            <div class="row g-3 align-items-center">
+                <div class="col-md-5" id="salt-page-pubchem-slot">
+                    <div class="small text-muted">Loading 2D chemical structure &amp; molecular properties from NCBI PubChem…</div>
+                </div>
+                <div class="col-md-7">
+                    <div class="small fw-bold text-muted mb-2">Top Reported Post-Market Reactions (openFDA FAERS):</div>
+                    <div id="salt-page-adverse-slot" class="d-flex flex-wrap gap-1">
+                        <span class="small text-muted">Fetching FAERS reaction profile…</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        {% if local_stock %}
+        <section class="card glass-card p-4 mb-4" aria-labelledby="local-stock-heading">
+            <h2 id="local-stock-heading" class="h4 fw-bold text-primary mb-3">Verified Local Pharmacies Currently Stocking {{ display_name }}</h2>
+            <div class="table-responsive">
+                <table class="table table-glass align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Brand / Pack</th>
+                            <th>Verified Store</th>
+                            <th>City</th>
+                            <th>Counter Price</th>
+                            <th>In Stock</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in local_stock %}
+                        <tr>
+                            <td class="fw-bold">{{ item.med_name }} <small class="text-muted fw-normal">{{ item.dosage or '' }}</small></td>
+                            <td><a href="{{ item.shop_url }}" class="text-decoration-none fw-semibold">{{ item.shop_name }}</a></td>
+                            <td class="small text-muted">{{ item.shop_city or 'Patna' }}</td>
+                            <td class="fw-bold text-success">₹{{ '%.2f'|format(item.price or 0) }}</td>
+                            <td><span class="badge bg-success-subtle text-success border border-success rounded-pill">{{ item.available_quantity }} units</span></td>
+                            <td class="text-end">
+                                <a href="/?q={{ item.med_name|urlencode }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">Reserve 2h Hold</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        {% endif %}
+
+        <section class="card glass-card p-4 mb-4" aria-labelledby="formulations-heading">
+            <h2 id="formulations-heading" class="h4 fw-bold text-primary mb-3">Branded &amp; PMBJP Jan Aushadhi Formulations ({{ catalog_list|length }} Listed)</h2>
+            <div class="table-responsive">
+                <table class="table table-glass align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Formulation Name</th>
+                            <th>Salt &amp; Strength</th>
+                            <th>Pack</th>
+                            <th>Type</th>
+                            <th>Official MRP</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in catalog_list %}
+                        <tr>
+                            <td>
+                                <div class="fw-bold">{{ c.med_name }}</div>
+                                {% if c.manufacturer %}<small class="text-muted">{{ c.manufacturer }}</small>{% endif %}
+                            </td>
+                            <td class="small">{{ c.salt_composition }}</td>
+                            <td class="small text-muted">{{ c.pack_size or 'Standard Pack' }}</td>
+                            <td>
+                                {% if c.is_generic %}
+                                <span class="badge bg-success-subtle text-success border border-success rounded-pill">PMBJP Generic</span>
+                                {% else %}
+                                <span class="badge bg-secondary-subtle text-secondary rounded-pill">Branded</span>
+                                {% endif %}
+                            </td>
+                            <td class="fw-bold text-success">₹{{ '%.2f'|format(c.mrp or 0) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center py-3 text-muted">Use live search above to check neighborhood counter availability.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card glass-card p-4 mb-4" aria-labelledby="salt-faq-heading">
+            <h2 id="salt-faq-heading" class="h4 fw-bold text-primary mb-3">Frequently Asked Questions About {{ display_name }}</h2>
+            <div class="d-flex flex-column gap-3">
+                {% for f in salt_faqs %}
+                <div class="p-3 rounded-3 border">
+                    <h3 class="h6 fw-bold mb-1">{{ f.question }}</h3>
+                    <p class="small text-muted mb-0">{{ f.answer }}</p>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="card glass-card p-4" aria-labelledby="editorial-review-heading">
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                <img src="/static/images/editorial-review-badge.webp" alt="MEDI-Finder verified clinical data review emblem" width="72" height="72" class="editorial-avatar-webp" loading="lazy" decoding="async">
+                <div class="flex-grow-1">
+                    <h2 id="editorial-review-heading" class="h6 fw-bold text-primary mb-1">Compiled &amp; Reviewed by the MEDI-Finder Clinical Data Team</h2>
+                    <p class="small text-muted mb-1">
+                        Amity Institute of Information Technology (AIIT), Amity University Patna &middot; Cross-checked against CDSCO Schedule H notifications, PMBJP Jan Aushadhi MRP tables, and NIH RxNorm ingredient records.
+                    </p>
+                    <a href="/about" class="small fw-semibold text-decoration-none">Read full editorial &amp; verification methodology &rarr;</a>
+                </div>
+            </div>
+        </section>
+    </article>
+</main>
+
+{% include "_seo_footer.html" %}
+<script src="/static/js/main.js?v=20261128-api" defer></script>
+</body>
+</html>

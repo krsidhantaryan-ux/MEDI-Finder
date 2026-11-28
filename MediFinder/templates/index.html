@@ -3,17 +3,75 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <meta name="description" content="Search real-time local pharmacy medicine stock by brand or active generic salt. Compare ₹ MRP across 11,407 Indian & Jan Aushadhi drugs, check OSRM routes, and place 2-hour counter holds.">
+    {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="theme-color" content="#0f766e">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>MedFinder - Modern Pharmacy & Medicine Locator</title>
+    <link rel="canonical" href="{{ canonical_url }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="MEDI-Finder — Real-Time Local Pharmacy Stock & Generic Salt Substitutes">
+    <meta property="og:description" content="Compare live ₹ MRP across Drug-License verified neighborhood pharmacies, PMBJP Jan Aushadhi generic salts, and reserve 2-hour pickup holds.">
+    <meta property="og:url" content="{{ canonical_url }}">
+    <meta property="og:image" content="{{ base_url }}/static/images/medifinder-og.webp">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <title>MEDI-Finder — Real-Time Local Pharmacy Medicine Stock &amp; Generic Substitutes</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/static/icons/icon-192.svg">
     <link rel="apple-touch-icon" href="/static/icons/icon-192.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css?v=20261123-14" />
+    <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css?v=20261128-seo" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
-    <link rel="stylesheet" href="/static/css/style.css?v=20261123-14">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261128-seo">
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "MEDI-Finder",
+        "url": base_url ~ "/",
+        "potentialAction": {
+            "@type": "SearchAction",
+            "target": base_url ~ "/?q={search_term_string}",
+            "query-input": "required name=search_term_string"
+        }
+    })|safe }}</script>
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": base_url ~ "/"}
+        ]
+    })|safe }}</script>
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "MedicalWebPage",
+        "name": "Find Local Medicine Inventory in Real Time",
+        "url": canonical_url,
+        "dateModified": "2026-11-23",
+        "author": {
+            "@type": "Organization",
+            "name": "MEDI-Finder Systems & Pharmaceutical Data Team (AIIT, Amity University Patna)",
+            "url": base_url ~ "/about"
+        }
+    })|safe }}</script>
+    {% if ssr_faqs %}
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {"@type": "Question", "name": ssr_faqs[0].question, "acceptedAnswer": {"@type": "Answer", "text": ssr_faqs[0].answer}},
+            {"@type": "Question", "name": ssr_faqs[1].question, "acceptedAnswer": {"@type": "Answer", "text": ssr_faqs[1].answer}},
+            {"@type": "Question", "name": ssr_faqs[2].question, "acceptedAnswer": {"@type": "Answer", "text": ssr_faqs[2].answer}},
+            {"@type": "Question", "name": ssr_faqs[3].question, "acceptedAnswer": {"@type": "Answer", "text": ssr_faqs[3].answer}},
+            {"@type": "Question", "name": ssr_faqs[4].question, "acceptedAnswer": {"@type": "Answer", "text": ssr_faqs[4].answer}},
+            {"@type": "Question", "name": ssr_faqs[5].question, "acceptedAnswer": {"@type": "Answer", "text": ssr_faqs[5].answer}}
+        ]
+    })|safe }}</script>
+    {% endif %}
 </head>
 <body class="ambient-bg">
 
@@ -24,6 +82,9 @@
             <span>MedFinder</span>
         </a>
         <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="/pharmacies" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold d-none d-md-inline-flex">Pharmacies</a>
+            <a href="/medicines" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold d-none d-md-inline-flex">Salt Catalog</a>
+            <a href="/about" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold d-none d-lg-inline-flex">About</a>
             <button type="button" id="rx-list-nav-btn" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold" onclick="openRxListModal()" title="Multi-Medicine Prescription Matcher & Safety Checker">
                 <i class="bi bi-clipboard2-pulse" aria-hidden="true"></i>
                 <span>Rx Matcher</span>
@@ -59,14 +120,14 @@
                 <div class="col-md-5 position-relative">
                     <div class="input-group">
                         <span class="input-group-text border-end-0 rounded-start-pill ps-3"><i class="bi bi-search text-primary" aria-hidden="true"></i></span>
-                        <input type="text" id="query-input" class="form-control glass-input border-start-0 rounded-end-pill ps-1" placeholder="Brand or Salt (e.g., Paracetamol)" autocomplete="off" aria-label="Medicine brand or active salt" required>
+                        <input type="text" id="query-input" name="q" value="{{ initial_query or '' }}" class="form-control glass-input border-start-0 rounded-end-pill ps-1" placeholder="Brand or Salt (e.g., Paracetamol)" autocomplete="off" aria-label="Medicine brand or active salt" required>
                     </div>
                     <div id="query-suggestions" class="location-autocomplete-menu glass-card shadow-lg d-none" role="listbox" aria-label="Medicine and salt suggestions"></div>
                 </div>
                 <div class="col-md-4 position-relative">
                     <div class="input-group">
                         <span class="input-group-text border-end-0 rounded-start-pill ps-3"><i class="bi bi-geo-alt-fill text-danger" aria-hidden="true"></i></span>
-                        <input type="text" id="city-input" class="form-control glass-input border-start-0 ps-1" placeholder="Area, Street, or PIN" autocomplete="off" aria-label="Location, street, or PIN code">
+                        <input type="text" id="city-input" name="city" value="{{ initial_city or '' }}" class="form-control glass-input border-start-0 ps-1" placeholder="Area, Street, or PIN" autocomplete="off" aria-label="Location, street, or PIN code">
                         <button type="button" id="detect-location-btn" class="btn btn-outline-secondary glass-input rounded-end-pill px-3" onclick="detectUserLocation()" title="Auto-detect my GPS location" aria-label="Auto-detect my GPS location">
                             <i id="detect-location-icon" class="bi bi-crosshair text-primary" aria-hidden="true"></i>
                         </button>
@@ -101,7 +162,7 @@
     </div>
 
     <div class="hero-waves" aria-hidden="true">
-        <svg viewBox="0 0 1200 120" preserveAspectRatio="none">
+        <svg viewBox="0 0 1200 120" width="1200" height="120" preserveAspectRatio="none">
             <path class="shape-fill wave-path-2" d="M0,0 C150,90 350,-40 500,40 C650,120 900,20 1200,60 L1200,120 L0,120 Z"></path>
             <path class="shape-fill wave-path-1" d="M0,0 C300,90 600,-40 800,50 C1000,120 1100,20 1200,40 L1200,120 L0,120 Z"></path>
         </svg>
@@ -109,7 +170,15 @@
 </header>
 
 <div class="container mb-5">
-    <div id="local-env-bar" class="local-env-bar glass-card shadow-sm mb-3 d-none">
+    <nav aria-label="Breadcrumb" class="breadcrumb-bar mb-2">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item active" aria-current="page">Home</li>
+            <li class="breadcrumb-item"><a href="/pharmacies" class="text-decoration-none">Verified Pharmacies ({{ ssr_stats.verified_shops if ssr_stats else 0 }})</a></li>
+            <li class="breadcrumb-item"><a href="/medicines" class="text-decoration-none">Indian &amp; Jan Aushadhi Salt Catalog ({{ ssr_stats.total_catalog if ssr_stats else 0 }})</a></li>
+        </ol>
+    </nav>
+
+    <div id="local-env-bar" class="local-env-bar glass-card shadow-sm mb-3">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <span class="fw-bold small text-primary" id="env-location-label">
@@ -137,8 +206,8 @@
             <div class="card border-0 shadow-sm rounded-4 h-100 glass-card">
                 <div class="card-header bg-transparent border-0 pt-4 px-4">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h5 class="fw-bold mb-0 text-primary"><i class="bi bi-list-stars me-2"></i>Search Results</h5>
-                        <span id="results-count" class="badge bg-primary rounded-pill px-3 py-2">0 found</span>
+                        <h2 class="h5 fw-bold mb-0 text-primary"><i class="bi bi-list-stars me-2"></i>Search Results</h2>
+                        <span id="results-count" class="badge bg-primary rounded-pill px-3 py-2">{% if ssr_inventory %}{{ ssr_inventory|length }} live{% else %}0 found{% endif %}</span>
                     </div>
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-1">
                         <div class="d-flex flex-wrap align-items-center gap-3">
@@ -160,6 +229,38 @@
                 </div>
                 <div class="card-body px-4">
                     <div id="results-container" class="list-group list-group-flush overflow-auto" style="max-height: 500px;">
+                        {% if ssr_inventory %}
+                        {% for item in ssr_inventory %}
+                        <div class="list-group-item bg-transparent px-2 py-3 border-bottom">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div>
+                                    <div class="fw-bold text-primary">{{ item.med_name }}</div>
+                                    <div class="small text-muted">
+                                        {% if item.salt_composition %}
+                                        Salt: <a href="{{ item.salt_url }}" class="text-decoration-none fw-semibold">{{ item.salt_composition }}</a> &middot;
+                                        {% endif %}
+                                        {{ item.dosage or 'Standard Pack' }}
+                                    </div>
+                                    <div class="small mt-1">
+                                        <i class="bi bi-patch-check-fill text-success me-1" aria-hidden="true"></i>
+                                        <a href="{{ item.shop_url }}" class="text-decoration-none fw-semibold">{{ item.shop_name }}</a>
+                                        <span class="text-muted">({{ item.shop_city or 'Patna' }})</span>
+                                    </div>
+                                </div>
+                                <div class="text-end flex-shrink-0">
+                                    <div class="fw-bold text-success">₹{{ '%.2f'|format(item.price or 0) }}</div>
+                                    <span class="badge bg-success-subtle text-success border border-success rounded-pill">{{ item.available_quantity }} in stock</span>
+                                </div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="quickSearch('{{ item.med_name|replace("'", "\\'") }}')">
+                                    Compare &amp; Hold
+                                </button>
+                                <a href="{{ item.shop_url }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">Store Stock</a>
+                            </div>
+                        </div>
+                        {% endfor %}
+                        {% else %}
                         <div class="text-center py-5 text-muted">
                             <i class="bi bi-search fs-1 text-primary opacity-50"></i>
                             <p class="mt-2 mb-3">Enter a medicine brand or salt composition above to perform a live search.</p>
@@ -172,6 +273,7 @@
                                 </button>
                             </div>
                         </div>
+                        {% endif %}
                     </div>
 
                     <!-- Same-Salt Generic Substitutes Strip -->
@@ -250,6 +352,104 @@
             </div>
         </div>
     </div>
+
+    <!-- SSR Hub: Generic Salt Savings, Verified Pharmacies, FAQ & Author Bio -->
+    <section class="row g-4 mt-2" aria-labelledby="how-it-works-heading">
+        <div class="col-lg-6">
+            <div class="card glass-card p-4 h-100">
+                <h2 id="how-it-works-heading" class="h4 fw-bold text-primary mb-2">Walk-In Pharmacy Stock &amp; 2-Hour Counter Holds</h2>
+                <p class="small text-muted mb-3">
+                    Instead of waiting hours for courier delivery during acute illness, MEDI-Finder verifies live counter stock across Drug-License approved neighborhood pharmacies, calculates turn-by-turn OSRM road routes, and issues a 2-hour <code>MF-XXXX</code> reservation code.
+                </p>
+                <img src="/static/images/how-medifinder-works.webp" alt="Three-step workflow: search brand or active salt, compare local pharmacy MRP and road route, and reserve a 2-hour pickup code" width="640" height="360" class="seo-figure-webp shadow-sm mb-3" loading="lazy" decoding="async">
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="/pharmacies" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">Browse All Verified Pharmacies</a>
+                    <a href="/register" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold">Register Your Pharmacy</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card glass-card p-4 h-100">
+                <h2 class="h4 fw-bold text-primary mb-2">PMBJP Jan Aushadhi Generic Salt Savings</h2>
+                <p class="small text-muted mb-3">
+                    Across {{ ssr_stats.total_catalog if ssr_stats else 11407 }} Indian pharmaceutical packs, PMBJP Jan Aushadhi generic equivalents average ₹{{ '%.2f'|format(ssr_stats.generic_avg if ssr_stats else 122.16) }} versus ₹{{ '%.2f'|format(ssr_stats.branded_avg if ssr_stats else 427.45) }} for branded formulations ({{ ssr_stats.savings_pct if ssr_stats else 71.42 }}% lower average MRP).
+                </p>
+                <img src="/static/images/jan-aushadhi-savings.webp" alt="Comparison chart showing Rs 427.45 average Indian branded medicine MRP versus Rs 122.16 PMBJP Jan Aushadhi generic MRP" width="640" height="360" class="seo-figure-webp shadow-sm mb-3" loading="lazy" decoding="async">
+                <div class="d-flex flex-wrap gap-2">
+                    {% for s in (ssr_salts or [])[:5] %}
+                    <a href="/salt/{{ s.slug }}" class="btn btn-sm btn-outline-success rounded-pill px-3">{{ s.display_name.split('(')[0].strip() }}</a>
+                    {% endfor %}
+                    <a href="/medicines" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold">Full Salt Catalog &rarr;</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {% if ssr_shops %}
+    <section class="card glass-card p-4 mt-4" aria-labelledby="verified-stores-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <h2 id="verified-stores-heading" class="h4 fw-bold text-primary mb-0">Drug-License Verified Neighborhood Pharmacies</h2>
+            <a href="/pharmacies" class="small fw-semibold text-decoration-none">View full directory &rarr;</a>
+        </div>
+        <div class="row g-3">
+            {% for shop in ssr_shops %}
+            <div class="col-md-6 col-lg-4">
+                <div class="p-3 rounded-4 border h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <h3 class="h6 fw-bold mb-0"><a href="{{ shop.canonical_path }}" class="text-decoration-none text-primary">{{ shop.name }}</a></h3>
+                            <span class="badge bg-success-subtle text-success border border-success rounded-pill">{{ shop.medicine_count }} SKUs</span>
+                        </div>
+                        <div class="small text-muted">{{ shop.city_display }} {% if shop.opening_hours %}&middot; {{ shop.opening_hours }}{% endif %}</div>
+                    </div>
+                    <div class="mt-2 pt-2 border-top">
+                        <a href="{{ shop.canonical_path }}" class="small fw-semibold text-decoration-none">Inspect live counter stock &rarr;</a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if ssr_faqs %}
+    <section class="card glass-card p-4 mt-4" aria-labelledby="home-faq-heading">
+        <h2 id="home-faq-heading" class="h4 fw-bold text-primary mb-3">Frequently Asked Questions</h2>
+        <div class="accordion d-flex flex-column gap-2" id="medifinderFaqAccordion">
+            {% for faq in ssr_faqs %}
+            <div class="accordion-item faq-glass-item">
+                <h3 class="accordion-header" id="faqHeading{{ loop.index }}">
+                    <button class="accordion-button {% if not loop.first %}collapsed{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#faqCollapse{{ loop.index }}" aria-expanded="{{ 'true' if loop.first else 'false' }}" aria-controls="faqCollapse{{ loop.index }}">
+                        {{ faq.question }}
+                    </button>
+                </h3>
+                <div id="faqCollapse{{ loop.index }}" class="accordion-collapse collapse {% if loop.first %}show{% endif %}" aria-labelledby="faqHeading{{ loop.index }}" data-bs-parent="#medifinderFaqAccordion">
+                    <div class="accordion-body small text-muted pt-0">
+                        {{ faq.answer }}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    <section class="card glass-card p-4 mt-4" aria-labelledby="home-author-heading">
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <img src="/static/images/editorial-review-badge.webp" alt="MEDI-Finder verified clinical and pharmacy data review badge" width="72" height="72" class="editorial-avatar-webp" loading="lazy" decoding="async">
+            <div class="flex-grow-1">
+                <h2 id="home-author-heading" class="h5 fw-bold text-primary mb-1">Author &amp; Pharmaceutical Data Verification</h2>
+                <p class="small text-muted mb-1">
+                    <strong>MEDI-Finder Systems &amp; Pharmaceutical Data Team</strong> &middot; Amity Institute of Information Technology (AIIT), Amity University Patna &middot; Reviewed November 2026.
+                </p>
+                <p class="small text-muted mb-1">
+                    Catalog formulations and safety alerts are curated from official CDSCO Schedule H notifications, PMBJP Jan Aushadhi MRP tables, NIH RxNorm (RxCUI), and openFDA drug labels. Partner pharmacies undergo manual Drug-License verification prior to listing.
+                </p>
+                <a href="/about" class="small fw-semibold text-decoration-none">Read editorial policy, verification workflow &amp; press study &rarr;</a>
+            </div>
+        </div>
+    </section>
 </div>
 
 <!-- 2-Hour Medicine Hold Modal -->
@@ -304,9 +504,10 @@
 
                     <div id="hold-confirmation-box" class="hold-confirmation-box d-none">
                         <div class="text-center p-3 rounded-4 mb-2">
-                            <div class="small text-muted fw-semibold text-uppercase">Counter Pickup Code</div>
+                            <div class="small text-muted fw-semibold text-uppercase">Counter Pickup Code &amp; QR Pass</div>
                             <div class="pickup-code-hero my-1" id="hold-confirmed-code">MF-0000</div>
                             <div class="small text-success fw-semibold" id="hold-confirmed-msg">Reserved for 2 hours!</div>
+                            <div id="hold-qr-slot" class="mt-2"></div>
                         </div>
                         <div id="hold-safety-warnings" class="d-none"></div>
                     </div>
@@ -403,7 +604,8 @@
 
                 <div id="rx-selected-pills" class="d-flex flex-wrap gap-2 mb-3"></div>
 
-                <div id="rx-safety-panel" class="d-none mb-3"></div>
+                <div id="rx-safety-panel" class="d-none mb-2"></div>
+                <div id="rx-recall-banner" class="d-none mb-3"></div>
 
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="small fw-bold text-uppercase text-muted">Ranked Nearby Pharmacies</span>
@@ -440,8 +642,11 @@
                     <span class="badge bg-primary-subtle text-primary border border-primary rounded-pill px-3 py-1" id="clinical-rxcui-badge">
                         <i class="bi bi-capsule me-1"></i>RxNorm Verified
                     </span>
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info rounded-pill px-3 py-1 d-none" id="clinical-atc-badge">
+                        <i class="bi bi-diagram-3 me-1"></i>WHO ATC Class
+                    </span>
                     <span class="badge bg-success-subtle text-success border border-success rounded-pill px-3 py-1" id="clinical-source-badge">
-                        <i class="bi bi-shield-check me-1"></i>NIH RxNorm + openFDA
+                        <i class="bi bi-shield-check me-1"></i>NIH RxNorm &middot; RxClass &middot; PubChem &middot; openFDA
                     </span>
                 </div>
 
@@ -452,6 +657,10 @@
                 </div>
 
                 <div id="clinical-body" class="d-none">
+                    <div id="clinical-recall-box" class="mb-2 d-none"></div>
+
+                    <div id="clinical-pubchem-box" class="clinical-section-box mb-2 d-none"></div>
+
                     <div class="clinical-section-box mb-2">
                         <div class="fw-bold small text-primary mb-1"><i class="bi bi-heart-pulse-fill me-1"></i>Primary Medical Uses &amp; Indications</div>
                         <div class="small text-muted" id="clinical-indications">—</div>
@@ -460,6 +669,12 @@
                         <div class="fw-bold small text-primary mb-1"><i class="bi bi-clock-history me-1"></i>General Dosage &amp; Administration Guidance</div>
                         <div class="small text-muted" id="clinical-dosage">—</div>
                     </div>
+                    <div class="clinical-section-box mb-2" id="clinical-adverse-box">
+                        <div class="fw-bold small text-warning-emphasis mb-1"><i class="bi bi-activity me-1"></i>Top Reported Adverse Reactions (openFDA FAERS)</div>
+                        <div class="d-flex flex-wrap gap-1" id="clinical-adverse-events">
+                            <span class="small text-muted">Checking post-market reports…</span>
+                        </div>
+                    </div>
                     <div class="clinical-section-box mb-2">
                         <div class="fw-bold small text-danger mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Safety Warnings &amp; Storage</div>
                         <div class="small text-muted" id="clinical-warnings">—</div>
@@ -467,7 +682,7 @@
                 </div>
 
                 <div class="small text-muted mt-2 pt-1 border-top" style="font-size: 0.75rem;">
-                    <i class="bi bi-info-circle me-1"></i>Reference data via NIH National Library of Medicine (RxNorm) &amp; openFDA. Always consult a licensed physician or pharmacist before taking medication.
+                    <i class="bi bi-info-circle me-1"></i>Reference data via NIH RxNorm, NIH RxClass (WHO ATC), NCBI PubChem &amp; U.S. FDA openFDA (Labels, FAERS &amp; Enforcement). Always consult a licensed physician or pharmacist before taking medication.
                 </div>
             </div>
             <div class="modal-footer border-0 pt-0">
@@ -477,8 +692,10 @@
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script src="/static/vendor/leaflet/leaflet.js?v=20261123-14"></script>
-<script src="/static/js/main.js?v=20261123-14"></script>
+{% include "_seo_footer.html" %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+<script src="/static/vendor/leaflet/leaflet.js?v=20261128-api" defer></script>
+<script src="/static/js/main.js?v=20261128-api" defer></script>
 </body>
 </html>

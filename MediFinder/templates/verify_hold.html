@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Live counter pickup verification pass for MEDI-Finder 2-hour pharmacy hold {{ hold.pickup_code }}.">
+    <link rel="canonical" href="{{ canonical_url }}">
+    <title>Counter Pickup Pass {{ hold.pickup_code }} | MEDI-Finder</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/static/icons/icon-192.svg">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261128-api">
+    <script type="application/ld+json">{{ json_ld_dumps({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": base_url ~ "/"},
+            {"@type": "ListItem", "position": 2, "name": "Verify Counter Hold " ~ hold.pickup_code, "item": canonical_url}
+        ]
+    })|safe }}</script>
+</head>
+<body class="ambient-bg">
+
+<nav class="navbar navbar-expand-lg glass-nav sticky-top shadow-sm">
+    <div class="container">
+        <a class="navbar-brand fw-bold fs-4 text-primary d-inline-flex align-items-center gap-2" href="/">
+            <span class="brand-mark-badge" aria-hidden="true"><i class="bi bi-capsule-pill fs-5"></i></span>
+            <span>MedFinder</span>
+        </a>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="/" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Live Search</a>
+            <a href="/pharmacies" class="btn btn-sm btn-outline-primary nav-action-btn px-3 rounded-pill fw-semibold">Pharmacies</a>
+            <button type="button" class="btn btn-sm glass-card nav-action-btn px-3 rounded-pill" onclick="toggleTheme()" title="Toggle Theme" aria-label="Toggle color theme">
+                <i id="theme-toggle-icon" class="bi bi-moon-stars-fill text-dark" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+</nav>
+
+<main class="container py-4">
+    <nav aria-label="Breadcrumb" class="breadcrumb-bar mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none">Home</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Counter Pickup Pass ({{ hold.pickup_code }})</li>
+        </ol>
+    </nav>
+
+    <div class="card glass-card p-4 p-md-5 mx-auto" style="max-width: 660px;">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-3 border-bottom">
+            <div>
+                <span class="small text-muted fw-semibold text-uppercase d-block">Pharmacy Counter Pickup Pass</span>
+                <h1 class="h3 fw-bold text-primary mb-0">{{ hold.pickup_code }}</h1>
+            </div>
+            <div>
+                {% if hold.status == 'Pending' %}
+                <span class="badge bg-success text-white rounded-pill px-3 py-2 fs-6"><i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>Active 2-Hour Hold</span>
+                {% elif hold.status == 'Completed' %}
+                <span class="badge bg-primary text-white rounded-pill px-3 py-2 fs-6"><i class="bi bi-bag-check-fill me-1" aria-hidden="true"></i>Picked Up</span>
+                {% elif hold.status == 'Expired' %}
+                <span class="badge bg-secondary text-white rounded-pill px-3 py-2 fs-6">Expired</span>
+                {% else %}
+                <span class="badge bg-danger text-white rounded-pill px-3 py-2 fs-6">{{ hold.status }}</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="row g-4 align-items-center">
+            <div class="col-sm-7">
+                <div class="mb-2">
+                    <span class="small text-muted d-block">Reserved Medicine</span>
+                    <span class="fw-bold fs-5 text-primary">{{ hold.med_name }}</span>
+                    {% if hold.dosage %}<small class="text-muted d-block">{{ hold.dosage }}</small>{% endif %}
+                </div>
+                <div class="mb-2">
+                    <span class="small text-muted d-block">Verified Pharmacy</span>
+                    <a href="{{ hold.shop_url }}" class="fw-semibold text-decoration-none">{{ hold.shop_name }}</a>
+                    <span class="text-muted small">({{ hold.city or 'Patna' }})</span>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <span class="small text-muted d-block">Quantity Held</span>
+                        <span class="fw-bold">{{ hold.quantity }} unit{{ 's' if hold.quantity != 1 else '' }}</span>
+                    </div>
+                    <div class="col-6">
+                        <span class="small text-muted d-block">Pay at Counter</span>
+                        <span class="fw-bold text-success">₹{{ '%.2f'|format(hold.total_price) }}</span>
+                    </div>
+                </div>
+                <div class="small text-muted">
+                    Customer: <strong>{{ hold.masked_phone }}</strong>
+                    {% if hold.customer_name %}({{ hold.customer_name }}){% endif %}
+                    {% if hold.expires_at %}<br>Valid Until (UTC): <code>{{ hold.expires_at }}</code>{% endif %}
+                </div>
+            </div>
+
+            <div class="col-sm-5 text-center">
+                <div class="p-3 rounded-4 border bg-white d-inline-block shadow-sm">
+                    <img src="/api/pickup-qr.svg?code={{ hold.pickup_code|urlencode }}" alt="Scannable QR verification code for MEDI-Finder hold {{ hold.pickup_code }}" width="164" height="164" decoding="async">
+                    <div class="small fw-bold text-dark mt-1">{{ hold.pickup_code }}</div>
+                </div>
+            </div>
+        </div>
+
+        {% if hold.rx_required %}
+        <div class="rx-schedule-notice mt-3">
+            <i class="bi bi-prescription2 me-1" aria-hidden="true"></i>
+            <strong>Schedule H Prescription Required:</strong> Pharmacist must verify a valid doctor's prescription before dispensing.
+        </div>
+        {% endif %}
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 pt-3 border-top">
+            <a href="{{ hold.shop_url }}" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">View Store Inventory</a>
+            <a href="/" class="btn btn-sm btn-primary rounded-pill px-4 fw-semibold">Back to Live Search</a>
+        </div>
+    </div>
+</main>
+
+{% include "_seo_footer.html" %}
+<script src="/static/js/main.js?v=20261128-api" defer></script>
+</body>
+</html>

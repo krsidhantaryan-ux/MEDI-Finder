@@ -770,6 +770,233 @@ class MediFinderAppTestCase(unittest.TestCase):
         ):
             self.assertIn(hook, js_text)
 
+    def test_technical_seo_ssr_sitemap_robots_schema_webp_and_zero_404s(self):
+        import json
+        import re
+        import time
+        import xml.etree.ElementTree as ET
+
+        shop_id = self._register_and_verify_shop("Patna Health Plus", "pw123", "Patna", 25.6093, 85.0908)
+        self.client.get("/logout")
+        self.client.post("/login", data={"username": "Patna Health Plus", "password": "pw123"})
+        self.client.post(
+            "/dashboard",
+            data={
+                "med_name": "Dolo 650",
+                "salt_composition": "Paracetamol",
+                "dosage": "15 Tablets Strip",
+                "price": "32.50",
+                "stock_quantity": "20",
+            },
+        )
+        self.client.get("/logout")
+
+        # 1. robots.txt allows Googlebot & points to /sitemap.xml
+        robots_res = self.client.get("/robots.txt")
+        self.assertEqual(robots_res.status_code, 200)
+        robots_txt = robots_res.get_data(as_text=True)
+        self.assertIn("User-agent: Googlebot", robots_txt)
+        self.assertIn("Allow: /", robots_txt)
+        self.assertIn("Sitemap:", robots_txt)
+        self.assertIn("/sitemap.xml", robots_txt)
+
+        # 2. /sitemap.xml is valid XML and includes core hubs, verified pharmacy, and salt URLs
+        sitemap_res = self.client.get("/sitemap.xml")
+        self.assertEqual(sitemap_res.status_code, 200)
+        self.assertIn("xml", sitemap_res.mimetype)
+        root = ET.fromstring(sitemap_res.get_data(as_text=True))
+        ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        locs = [el.text for el in root.findall("sm:url/sm:loc", ns)]
+        self.assertTrue(any(u.endswith("/") for u in locs))
+        self.assertTrue(any(u.endswith("/pharmacies") for u in locs))
+        self.assertTrue(any(u.endswith("/medicines") for u in locs))
+        self.assertTrue(any(u.endswith("/about") for u in locs))
+        self.assertTrue(any(f"/pharmacy/{shop_id}-patna-health-plus" in u for u in locs))
+        self.assertTrue(any(u.endswith("/salt/paracetamol") for u in locs))
+
+        # 3. Single-hop 301 canonical redirects (zero redirect chains)
+        for alias, expected_target in (
+            ("/index.html", "/"),
+            ("/home", "/"),
+            ("/pharmacies/", "/pharmacies"),
+            ("/medicines/", "/medicines"),
+            ("/about/", "/about"),
+            (f"/pharmacy/{shop_id}", f"/pharmacy/{shop_id}-patna-health-plus"),
+            (f"/pharmacy/{shop_id}-wrong-slug", f"/pharmacy/{shop_id}-patna-health-plus"),
+            ("/salt/Paracetamol/", "/salt/paracetamol"),
+        ):
+            r1 = self.client.get(alias, follow_redirects=False)
+            self.assertEqual(r1.status_code, 301, f"Expected 301 for {alias}")
+            loc = r1.headers.get("Location", "")
+            self.assertTrue(loc.endswith(expected_target), f"{alias} redirected to {loc} instead of {expected_target}")
+            # Verify destination responds 200 directly in 1 hop (no chain!)
+            r2 = self.client.get(expected_target, follow_redirects=False)
+            self.assertEqual(r2.status_code, 200, f"Target {expected_target} caused second redirect!")
+
+        # 4. Audit all public SSR pages: <2s response, zero noindex, canonical, meta description,
+        #    exactly 1 <h1>, breadcrumbs, WebP images with non-empty alt + width + height, valid JSON-LD
+        public_pages = [
+            "/",
+            "/pharmacies",
+            f"/pharmacy/{shop_id}-patna-health-plus",
+            "/medicines",
+            "/salt/paracetamol",
+            "/about",
+            "/login",
+            "/register",
+            "/admin",
+        ]
+        discovered_internal_links = set()
+
+        for page_path in public_pages:
+            t0 = time.perf_counter()
+            res = self.client.get(page_path)
+            elapsed_s = time.perf_counter() - t0
+            self.assertEqual(res.status_code, 200, f"GET {page_path} failed")
+            self.assertLess(elapsed_s, 2.0, f"GET {page_path} took {elapsed_s:.3f}s (>=2s)")
+
+            html = res.get_data(as_text=True)
+            self.assertNotIn("noindex", html.lower(), f"Found noindex on {page_path}")
+            self.assertNotIn("noindex", (res.headers.get("X-Robots-Tag") or "").lower())
+            self.assertRegex(html, r'<link\s+rel="canonical"\s+href="https?://[^"]+"', f"Missing canonical on {page_path}")
+            self.assertRegex(
+                html,
+                r'<meta\s+name="description"\s+content="[^"]{50,}"',
+                f"Missing/short meta description on {page_path}",
+            )
+
+            h1_matches = re.findall(r"<h1\b[^>]*>.*?</h1>", html, flags=re.IGNORECASE | re.DOTALL)
+            self.assertEqual(len(h1_matches), 1, f"Expected exactly 1 <h1> on {page_path}, got {len(h1_matches)}")
+            self.assertIn('aria-label="Breadcrumb"', html, f"Missing breadcrumb nav on {page_path}")
+
+            # Every <img> must be .webp and have non-empty alt + width + height
+            for img_tag in re.findall(r"<img\b[^>]*>", html, flags=re.IGNORECASE):
+                src_m = re.search(r'src="([^"]+)"', img_tag)
+                alt_m = re.search(r'alt="([^"]+)"', img_tag)
+                w_m = re.search(r'width="(\d+)"', img_tag)
+                h_m = re.search(r'height="(\d+)"', img_tag)
+                self.assertIsNotNone(src_m, f"<img> missing src on {page_path}: {img_tag}")
+                self.assertTrue(src_m.group(1).endswith(".webp"), f"Non-webp image on {page_path}: {src_m.group(1)}")
+                self.assertIsNotNone(alt_m, f"<img> missing/empty alt on {page_path}: {img_tag}")
+                self.assertTrue(len(alt_m.group(1).strip()) >= 10, f"Alt too short on {page_path}: {img_tag}")
+                self.assertIsNotNone(w_m, f"<img> missing width (CLS risk) on {page_path}: {img_tag}")
+                self.assertIsNotNone(h_m, f"<img> missing height (CLS risk) on {page_path}: {img_tag}")
+                with self.client.get(src_m.group(1)) as img_res:
+                    self.assertEqual(img_res.status_code, 200, f"Broken image {src_m.group(1)} on {page_path}")
+
+            # Validate every JSON-LD block parses cleanly
+            ld_blocks = re.findall(
+                r'<script\s+type="application/ld\+json">(.*?)</script>',
+                html,
+                flags=re.IGNORECASE | re.DOTALL,
+            )
+            self.assertGreaterEqual(len(ld_blocks), 1, f"Missing JSON-LD schema on {page_path}")
+            parsed_types = set()
+            for raw_ld in ld_blocks:
+                parsed = json.loads(raw_ld)
+                if isinstance(parsed, dict) and "@type" in parsed:
+                    parsed_types.add(parsed["@type"])
+            self.assertIn("BreadcrumbList", parsed_types, f"Missing BreadcrumbList schema on {page_path}")
+            if page_path in ("/", "/salt/paracetamol"):
+                self.assertIn("FAQPage", parsed_types, f"Missing FAQPage schema on {page_path}")
+
+            for href in re.findall(r'href="(/[^"#?]*)"', html):
+                discovered_internal_links.add(href)
+
+        # 5. SSR check on /: live pharmacy & medicine rendered in initial HTML + author bio + zero-CLS env bar
+        home_html = self.client.get("/").get_data(as_text=True)
+        self.assertIn("Dolo 650", home_html)
+        self.assertIn("Patna Health Plus", home_html)
+        self.assertIn("Author &amp; Pharmaceutical Data Verification", home_html)
+        self.assertNotIn('id="local-env-bar" class="local-env-bar glass-card shadow-sm mb-3 d-none"', home_html)
+
+        # 6. Zero orphan pages & zero broken internal links/assets (including /favicon.ico)
+        discovered_internal_links.add("/favicon.ico")
+        for internal_path in sorted(discovered_internal_links):
+            if internal_path in ("/logout", "/admin/logout"):
+                continue
+            with self.client.get(internal_path, follow_redirects=False) as link_res:
+                self.assertIn(
+                    link_res.status_code,
+                    (200, 302),
+                    f"Internal link/asset {internal_path} returned {link_res.status_code}",
+                )
+
+        for must_be_linked in ("/pharmacies", "/medicines", "/about", "/register", "/login", "/sitemap.xml"):
+            self.assertIn(must_be_linked, discovered_internal_links, f"Orphan page not linked: {must_be_linked}")
+
+        # 7. Custom 404 page returns real 404 status with single <h1> & recovery navigation
+        not_found_res = self.client.get("/nonexistent-seo-page-check")
+        self.assertEqual(not_found_res.status_code, 404)
+        nf_html = not_found_res.get_data(as_text=True)
+        self.assertEqual(len(re.findall(r"<h1\b", nf_html)), 1)
+
+        # 8. Gzip compression works for browsers/Googlebot
+        gz_res = self.client.get("/", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(gz_res.status_code, 200)
+        self.assertEqual(gz_res.headers.get("Content-Encoding"), "gzip")
+
+    def test_pickup_qr_pass_and_clinical_public_api_hooks(self):
+        shop_id = self._register_and_verify_shop("QR Medico", "pw99", "Patna", 25.60, 85.12)
+        self.client.get("/logout")
+        self.client.post("/login", data={"username": "QR Medico", "password": "pw99"})
+        self.client.post(
+            "/dashboard",
+            data={
+                "med_name": "Azithral 500",
+                "salt_composition": "Azithromycin",
+                "dosage": "5 Tablets Strip",
+                "price": "119.50",
+                "stock_quantity": "10",
+            },
+        )
+        self.client.get("/logout")
+
+        items = self.client.get("/api/search?query=Azithral").get_json()
+        med_id = items[0]["med_id"]
+
+        hold_res = self.client.post(
+            "/api/reserve",
+            json={"med_id": med_id, "phone": "9876543210", "customer_name": "Riya", "quantity": 2},
+        )
+        self.assertEqual(hold_res.status_code, 200)
+        pickup_code = hold_res.get_json()["pickup_code"]
+
+        # 1. Scannable ISO-18004 SVG QR code endpoint
+        qr_res = self.client.get(f"/api/pickup-qr.svg?code={pickup_code}")
+        self.assertEqual(qr_res.status_code, 200)
+        self.assertIn("image/svg+xml", qr_res.mimetype)
+        self.assertIn("<svg", qr_res.get_data(as_text=True))
+
+        # 2. Live SSR Counter Pickup Verification Pass (/verify-hold/<code>)
+        pass_res = self.client.get(f"/verify-hold/{pickup_code}")
+        self.assertEqual(pass_res.status_code, 200)
+        pass_html = pass_res.get_data(as_text=True)
+        self.assertIn(pickup_code, pass_html)
+        self.assertIn("Azithral 500", pass_html)
+        self.assertIn("QR Medico", pass_html)
+        self.assertIn("239.00", pass_html)
+        self.assertIn("******3210", pass_html)
+        self.assertIn("Schedule H", pass_html)
+
+        missing_pass = self.client.get("/verify-hold/MF-0001")
+        self.assertEqual(missing_pass.status_code, 404)
+
+        # 3. Verify all 4 new keyless public API integrations in main.js (and zero SpeechRecognition)
+        with self.client.get("/static/js/main.js") as js_res:
+            js_src = js_res.get_data(as_text=True)
+        for endpoint_hook in (
+            "api.fda.gov/drug/event.json",
+            "rxnav.nlm.nih.gov/REST/rxclass/class/byRxcui.json",
+            "api.fda.gov/drug/enforcement.json",
+            "pubchem.ncbi.nlm.nih.gov/rest/pug/compound/",
+            "renderCounterPickupQrHtml",
+            "initSaltDetailBioCard",
+        ):
+            self.assertIn(endpoint_hook, js_src)
+        self.assertNotIn("SpeechRecognition", js_src)
+        self.assertIn("watchPosition", js_src)
+
 
 if __name__ == "__main__":
     unittest.main()

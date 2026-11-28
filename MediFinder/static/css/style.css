@@ -1325,3 +1325,69 @@ button,
     box-shadow: 0 4px 12px rgba(217, 119, 6, 0.12);
 }
 
+/* --- CORE WEB VITALS (ZERO CLS) & SSR SEO SECTIONS --- */
+#local-env-bar {
+    min-height: 48px;
+}
+
+#map {
+    min-height: 600px;
+    height: 600px;
+    width: 100%;
+    contain: layout paint;
+}
+
+#results-container {
+    min-height: 360px;
+}
+
+.seo-figure-webp {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 16px;
+}
+
+.editorial-avatar-webp {
+    width: 72px;
+    height: 72px;
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.breadcrumb-bar {
+    font-size: 0.84rem;
+}
+
+.breadcrumb-bar .breadcrumb {
+    margin-bottom: 0;
+}
+
+.faq-glass-item {
+    border-radius: 14px !important;
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.25) !important;
+    background: var(--color-surface-solid);
+}
+
+.faq-glass-item .accordion-button {
+    background: transparent;
+    color: var(--color-text);
+    font-weight: 600;
+    box-shadow: none;
+}
+
+.faq-glass-item .accordion-button:not(.collapsed) {
+    color: var(--color-primary);
+    background: rgba(15, 118, 110, 0.06);
+}
+
+.site-footer-glass {
+    border-top: 1px solid rgba(148, 163, 184, 0.24);
+    background: var(--color-surface);
+    backdrop-filter: blur(12px);
+}
+
+
