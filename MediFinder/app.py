@@ -30,7 +30,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "medfinder_secure_production_key_2026")
+app.secret_key = (
+    os.environ.get("SECRET_KEY")
+    or os.environ.get("FLASK_SECRET_KEY")
+    or "medfinder_secure_production_key_2026"
+)
 
 UPLOAD_FOLDER = os.path.join(app.root_path, "static", "uploads")
 DEFAULT_DB_PATH = os.environ.get("MEDIFINDER_DB_PATH") or os.path.join(app.root_path, "database.db")
@@ -44,8 +48,10 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif", "pdf"}
 
-ADMIN_USERNAME = os.environ.get("ADMIN_USER", "admin")
-ADMIN_PASSWORD_HASH = generate_password_hash(os.environ.get("ADMIN_PASS", "admin123"))
+ADMIN_USERNAME = os.environ.get("ADMIN_USER") or os.environ.get("MEDIFINDER_ADMIN_USERNAME") or "admin"
+ADMIN_PASSWORD_HASH = generate_password_hash(
+    os.environ.get("ADMIN_PASS") or os.environ.get("MEDIFINDER_ADMIN_PASSWORD") or "admin123"
+)
 
 IST_OFFSET = timezone(timedelta(hours=5, minutes=30))
 

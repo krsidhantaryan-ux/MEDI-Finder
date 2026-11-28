@@ -4,7 +4,7 @@ and real PMBJP Jan Aushadhi Generic Medicines (2,308 rows) into MedFinder's `med
 and stock verified partner stores with real catalog formulations.
 
 Usage:
-    .venv/bin/python MediFinder/import_real_catalog.py
+    python MediFinder/scripts/import_real_catalog.py
 """
 
 import collections
@@ -17,7 +17,7 @@ import tarfile
 import tempfile
 import urllib.request
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 

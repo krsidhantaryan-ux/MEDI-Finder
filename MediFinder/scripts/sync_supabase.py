@@ -4,14 +4,14 @@ Indian Branded + PMBJP Jan Aushadhi catalog rows) into Supabase PostgreSQL.
 
 Usage:
     SUPABASE_DB_URL="postgresql://postgres.mqgejhfudhnliyyzomur:<PASSWORD>@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres" \
-        python MediFinder/sync_supabase.py
+        python MediFinder/scripts/sync_supabase.py
 """
 
 import os
 import sqlite3
 import sys
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SQLITE_PATH = os.path.join(BASE_DIR, "database.db")
 
 
