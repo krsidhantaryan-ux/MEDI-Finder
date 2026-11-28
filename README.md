@@ -204,15 +204,6 @@ python -m unittest discover -s MediFinder/tests -v
 
 ---
 
-## Documentation & Academic Deliverables
-
-All formal academic documents and UI specifications live under [`docs/`](docs/):
-- **Project Synopsis (`.docx`)**: [`docs/deliverables/MEDI_Finder_Project_Synopsis.docx`](docs/deliverables/MEDI_Finder_Project_Synopsis.docx)
-- **Defense Presentation (`.pptx`, 10-Slide / 5–7 Min Deck)**: [`docs/deliverables/MEDI_Finder_Presentation.pptx`](docs/deliverables/MEDI_Finder_Presentation.pptx)
-- **Healthcare UI/UX Design System**: [`docs/design-system/MASTER.md`](docs/design-system/MASTER.md)
-
----
-
 ## Medical Disclaimer
 
 MEDI-Finder provides local pharmacy stock visibility, official MRP comparisons, and reference drug information sourced from public regulatory databases (CDSCO, PMBJP, NIH RxNorm, NCBI PubChem, and U.S. FDA openFDA). It does **not** provide medical diagnosis or treatment advice. Always consult a registered medical practitioner or licensed pharmacist before taking or substituting any medication.
