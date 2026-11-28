@@ -1,16 +1,29 @@
-# Byte-compiled / cache files
+# Python byte-compiled & packaging artifacts
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
+dist/
+build/
 
 # Virtual environments
 .venv/
 venv/
 env/
 
-# Local environment overrides, agent skill caches & test caches
+# Local environment secrets, test & coverage caches
 .env
+.env.*
+!.env.example
 .pytest_cache/
 .coverage
+htmlcov/
+
+# Editor, OS & agent scratch directories
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
 .agents/
 .claude/
+Unselected files/
