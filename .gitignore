@@ -6,6 +6,11 @@ __pycache__/
 dist/
 build/
 
+# SQLite runtime write-ahead log / shared-memory sidecars
+*.db-wal
+*.db-shm
+*.db-journal
+
 # Virtual environments
 .venv/
 venv/

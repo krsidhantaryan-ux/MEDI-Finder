@@ -1,34 +1,28 @@
-/* Design Tokens - Auto-generated */
-/* Do not edit directly - modify tokens.json instead */
-
-/* === PRIMITIVES === */
+/* MEDI-Finder — Neumorphic Liquid Glass Design Tokens */
 :root {
+    --color-primary: #0d6e66;
+    --color-primary-hover: #09554f;
+    --color-secondary: #15803d;
+    --color-accent: #0369a1;
+    --color-background: #e7f1f0;
+    --color-foreground: #0b1526;
+    --color-muted-foreground: #334155;
+    --color-destructive: #dc2626;
+    --color-ring: #0d6e66;
 
-}
+    /* Optical Refraction Tiers */
+    --lg-blur-nav: blur(24px) saturate(185%);
+    --lg-blur-card: blur(22px) saturate(175%);
+    --lg-blur-modal: blur(30px) saturate(195%);
+    --lg-blur-pill: blur(12px) saturate(160%);
 
-/* === SEMANTIC === */
-:root {
-  --color-primary: #15803D;
-  --color-on-primary: #FFFFFF;
-  --color-secondary: #22C55E;
-  --color-on-secondary: #0F172A;
-  --color-accent: #0369A1;
-  --color-on-accent: #FFFFFF;
-  --color-background: #F0FDF4;
-  --color-foreground: #14532D;
-  --color-card: #FFFFFF;
-  --color-card-foreground: #14532D;
-  --color-muted: #E8F0F1;
-  --color-muted-foreground: #475569;
-  --color-border: #BBF7D0;
-  --color-destructive: #DC2626;
-  --color-on-destructive: #FFFFFF;
-  --color-ring: #15803D;
-  --font-heading: "Atkinson Hyperlegible", sans-serif;
-  --font-body: "Atkinson Hyperlegible", sans-serif;
-}
+    /* Neumorphic Extruded & Recessed Dual Shadows */
+    --neu-raised-sm: -3px -3px 8px rgba(255, 255, 255, 0.90), 4px 4px 10px rgba(11, 35, 50, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    --neu-raised-card: -7px -7px 18px rgba(255, 255, 255, 0.82), 9px 11px 24px rgba(9, 32, 46, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+    --neu-inset-well: inset 3px 3px 7px rgba(11, 29, 46, 0.09), inset -3px -3px 7px rgba(255, 255, 255, 0.94), 0 0 0 1px rgba(13, 110, 102, 0.19);
+    --neu-pressed: inset 3px 3px 6px rgba(9, 30, 42, 0.18), inset -2px -2px 5px rgba(255, 255, 255, 0.78);
 
-/* === COMPONENTS === */
-:root {
-
+    --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-body: 'Atkinson Hyperlegible', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
