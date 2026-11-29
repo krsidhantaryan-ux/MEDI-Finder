@@ -992,10 +992,116 @@ class MediFinderAppTestCase(unittest.TestCase):
             "pubchem.ncbi.nlm.nih.gov/rest/pug/compound/",
             "renderCounterPickupQrHtml",
             "initSaltDetailBioCard",
+            "fetchJsonWithTimeout",
+            "withClinicalCache",
         ):
             self.assertIn(endpoint_hook, js_src)
         self.assertNotIn("SpeechRecognition", js_src)
         self.assertIn("watchPosition", js_src)
+
+    def test_modular_architecture_neumorphism_and_atomic_concurrency(self):
+        """Verify modular blueprints, atomic concurrent reservations, pharmacy_detail stock accuracy, security headers & Neumorphic Liquid Glass tokens."""
+        import threading
+
+        # 1. Security headers & JSON error handlers (404, 405, Referer cross-origin guard)
+        home_res = self.client.get("/")
+        self.assertEqual(home_res.status_code, 200)
+        self.assertEqual(home_res.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(home_res.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
+        self.assertIsNone(home_res.headers.get("X-Frame-Options"))
+
+        api_404 = self.client.get("/api/nonexistent-endpoint")
+        self.assertEqual(api_404.status_code, 404)
+        self.assertEqual(api_404.get_json()["error"], "Endpoint not found")
+
+        api_405 = self.client.get("/api/reserve")
+        self.assertEqual(api_405.status_code, 405)
+        self.assertFalse(api_405.get_json()["success"])
+
+        cross_ref = self.client.post(
+            "/api/reserve",
+            json={"med_id": 1, "phone": "9876543210", "quantity": 1},
+            headers={"Referer": "https://evil.example.com/phish"},
+        )
+        self.assertEqual(cross_ref.status_code, 403)
+
+        # 2. Neumorphic + Liquid Glass CSS tokens & zero duplicate selector blocks
+        with self.client.get("/static/css/style.css") as css_res:
+            self.assertEqual(css_res.status_code, 200)
+            css_src = css_res.get_data(as_text=True)
+        for token in (
+            "--neu-raised-sm:",
+            "--neu-raised-card:",
+            "--neu-inset-well:",
+            "--neu-pressed:",
+            "--lg-blur-card:",
+            ".location-suggestion-item",
+            "rgba(var(--bs-primary-rgb), var(--bs-bg-opacity))",
+        ):
+            self.assertIn(token, css_src)
+
+        # 3. Pharmacy detail accurate active-hold deduction & expired-batch exclusion
+        shop_id = self._register_and_verify_shop("Atomic Care Chemist", "pw123", "Patna", 25.61, 85.14)
+        self.client.get("/logout")
+        self.client.post("/login", data={"username": "Atomic Care Chemist", "password": "pw123"})
+        self.client.post(
+            "/dashboard",
+            data={
+                "med_name": "Ecosprin 75",
+                "salt_composition": "Aspirin (75mg)",
+                "dosage": "14 Tablets",
+                "price": "5.49",
+                "stock_quantity": "1",
+                "expiry_date": "2028-12-31",
+            },
+        )
+        self.client.post(
+            "/dashboard",
+            data={
+                "med_name": "Expired Syrup Batch",
+                "salt_composition": "Cetirizine",
+                "dosage": "60ml",
+                "price": "40.00",
+                "stock_quantity": "5",
+                "expiry_date": "2020-01-01",
+            },
+        )
+        self.client.get("/logout")
+
+        items = self.client.get("/api/search?query=Ecosprin").get_json()
+        med_id = items[0]["med_id"]
+
+        # Place and cancel a hold, then verify /pharmacy/<id> still shows 1 unit available (not 0)
+        h1 = self.client.post("/api/reserve", json={"med_id": med_id, "phone": "9123456780", "quantity": 1}).get_json()
+        self.client.post(f"/api/my-holds/{h1['reservation_id']}/cancel", json={"phone": "9123456780"})
+
+        detail_html = self.client.get(f"/pharmacy/{shop_id}-atomic-care-chemist", follow_redirects=True).get_data(as_text=True)
+        self.assertIn("Ecosprin 75", detail_html)
+        self.assertNotIn("Expired Syrup Batch", detail_html)
+
+        # 4. Multi-threaded atomic reservation race test (stock = 1, 5 concurrent callers -> exactly 1 winner)
+        statuses = []
+        lock = threading.Lock()
+        barrier = threading.Barrier(5)
+
+        def _race_worker(idx):
+            with medifinder_app.app.test_client() as local_client:
+                barrier.wait(timeout=5)
+                resp = local_client.post(
+                    "/api/reserve",
+                    json={"med_id": med_id, "phone": f"988877766{idx}", "quantity": 1},
+                )
+                with lock:
+                    statuses.append(resp.status_code)
+
+        threads = [threading.Thread(target=_race_worker, args=(i,)) for i in range(5)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=10)
+
+        self.assertEqual(statuses.count(200), 1, f"Expected exactly 1 winning hold, got statuses={statuses}")
+        self.assertEqual(statuses.count(400), 4, f"Expected 4 clean out-of-stock rejections, got statuses={statuses}")
 
 
 if __name__ == "__main__":

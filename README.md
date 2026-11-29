@@ -94,20 +94,30 @@ MEDI-Finder/
 │       ├── tokens.css
 │       ├── tokens.json
 │       └── pages/dashboard.md
-└── MediFinder/                          # Core Flask Application Package
-    ├── __init__.py                      # Exports `app` for root WSGI & package imports
-    ├── app.py                           # 40+ SSR & REST routes, safety rules & SQLite/PostgreSQL adapter
+└── MediFinder/                          # Core Modular Flask Application Package
+    ├── __init__.py                      # Lazy PEP 562 package export (`from MediFinder import app`)
+    ├── app.py                           # Application factory wiring, security middleware, gzip & error handlers
+    ├── config.py                        # Paths, security defaults, Schedule H rules, drug interactions & FAQs
+    ├── db.py                            # Dual SQLite3 (WAL + atomic write locks) / PostgreSQL 17 engine & migrations
+    ├── clinical.py                      # Schedule H inference, interaction checker, IST hours, Haversine & WebP saver
+    ├── seo.py                           # Canonical URLs, JSON-LD serializer & TTL-cached SSR platform aggregations
+    ├── routes/                          # Domain-separated Flask Blueprints
+    │   ├── __init__.py                  # Blueprint registry (`public_bp`, `api_bp`, `portal_bp`, `admin_bp`)
+    │   ├── public.py                    # Public SSR pages, dynamic sitemap.xml, robots.txt, PWA & SVG QR generator
+    │   ├── api.py                       # REST JSON endpoints (`/api/search`, `/api/reserve`, `/api/substitutes`, etc.)
+    │   ├── portal.py                    # Pharmacist auth, inventory CRUD, inline stock stepper, CSV & catalog sync
+    │   └── admin.py                     # Drug-license compliance console & store verification actions
     ├── database.db                      # Pre-populated SQLite3 database (11,407 catalog drugs + stores)
-    ├── requirements.txt                 # App-scoped dependency manifest
+    ├── requirements.txt                 # Delegates to root `../requirements.txt` (single source of truth)
     ├── scripts/                         # Data ingestion & cloud migration CLI tools
     │   ├── import_real_catalog.py       # Imports Indian Branded + PMBJP Jan Aushadhi datasets
     │   └── sync_supabase.py             # Migrates/syncs SQLite3 data to Supabase PostgreSQL 17
     ├── static/
-    │   ├── css/style.css                # Responsive Healthcare/Pharmacy glassmorphic UI (Light & Dark)
-    │   ├── js/main.js                   # GPS watchPosition, Leaflet+OSRM, Overpass & Clinical APIs
+    │   ├── css/style.css                # Neumorphic Liquid Glass Healthcare UI (Light & Dark, WCAG AA/AAA)
+    │   ├── js/main.js                   # GPS watchPosition, Leaflet+OSRM, Overpass & cached Clinical APIs
     │   ├── icons/                       # Favicon (.ico) & vector PWA icons (.svg)
     │   ├── images/                      # Optimized WebP workflow charts, OG card & review emblem
-    │   ├── uploads/                     # Pharmacy license & storefront verification uploads (.webp/.png)
+    │   ├── uploads/                     # Deduplicated WebP pharmacy license & storefront uploads
     │   ├── vendor/leaflet/              # Self-hosted Leaflet 1.9.4 assets
     │   ├── manifest.json                # Installable mobile PWA manifest
     │   ├── sw.js                        # Network-first Service Worker
@@ -126,10 +136,10 @@ MEDI-Finder/
     │   ├── admin.html                   # Admin Compliance Sign-In
     │   ├── admin_dashboard.html         # Drug-License Verification & Store Approval Console
     │   ├── _seo_footer.html             # Shared semantic navigation footer
-    │   └── 404.html                     # Custom HTTP 404 recovery page
+    │   └── 404.html                     # Custom HTTP 404/500 recovery page
     └── tests/
         ├── __init__.py
-        └── test_app.py                  # 16 end-to-end automated unit, security & SEO test suites
+        └── test_app.py                  # 17 end-to-end unit, concurrency, security, Neumorphic UI & SEO tests
 ```
 
 ---

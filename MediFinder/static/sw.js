@@ -1,4 +1,4 @@
-const CACHE_NAME = 'medfinder-shell-v20261128-api';
+const CACHE_NAME = 'medfinder-shell-v20261128-neu-glass';
 const SHELL_ASSETS = [
   '/',
   '/manifest.json',

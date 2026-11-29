@@ -2349,52 +2349,86 @@ function truncateClinicalText(arrOrStr, maxChars = 340) {
     return cleaned.slice(0, maxChars).replace(/\s+\S*$/, '') + '…';
 }
 
+function fetchJsonWithTimeout(url, timeoutMs = 5500) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    return fetch(url, controller ? { signal: controller.signal } : undefined)
+        .then(r => (r.ok ? r.json() : null))
+        .catch(() => null)
+        .finally(() => {
+            if (timer) clearTimeout(timer);
+        });
+}
+
+const CLINICAL_SESSION_CACHE = new Map();
+const CLINICAL_CACHE_MAX_ENTRIES = 96;
+const CLINICAL_CACHE_TTL_MS = 15 * 60 * 1000;
+
+function withClinicalCache(cacheKey, loaderFn) {
+    const now = Date.now();
+    const cached = CLINICAL_SESSION_CACHE.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+        CLINICAL_SESSION_CACHE.delete(cacheKey);
+        CLINICAL_SESSION_CACHE.set(cacheKey, cached);
+        return Promise.resolve(cached.value);
+    }
+    return loaderFn().then(val => {
+        if (val !== null && val !== undefined) {
+            if (CLINICAL_SESSION_CACHE.size >= CLINICAL_CACHE_MAX_ENTRIES) {
+                const oldestKey = CLINICAL_SESSION_CACHE.keys().next().value;
+                if (oldestKey !== undefined) CLINICAL_SESSION_CACHE.delete(oldestKey);
+            }
+            CLINICAL_SESSION_CACHE.set(cacheKey, { value: val, expiresAt: now + CLINICAL_CACHE_TTL_MS });
+        }
+        return val;
+    });
+}
+
 function fetchRxNormData(term) {
     const q = String(term || '').trim();
     if (!q) return Promise.resolve(null);
-    return fetch(`https://rxnav.nlm.nih.gov/REST/approximateTerm.json?term=${encodeURIComponent(q)}&maxEntries=1`)
-        .then(r => (r.ok ? r.json() : null))
-        .then(data => {
-            const cand = data && data.approximateGroup && Array.isArray(data.approximateGroup.candidate)
-                ? data.approximateGroup.candidate[0]
-                : null;
-            if (!cand || !cand.rxcui) return null;
-            const rxcui = String(cand.rxcui);
-            return fetch(`https://rxnav.nlm.nih.gov/REST/rxcui/${encodeURIComponent(rxcui)}/related.json?tty=IN`)
-                .then(r => (r.ok ? r.json() : null))
-                .then(rel => {
-                    const groups = rel && rel.relatedGroup && Array.isArray(rel.relatedGroup.conceptGroup)
-                        ? rel.relatedGroup.conceptGroup
-                        : [];
-                    let ingredient = '';
-                    groups.forEach(g => {
-                        if (!ingredient && Array.isArray(g.conceptProperties) && g.conceptProperties[0]) {
-                            ingredient = g.conceptProperties[0].name || '';
-                        }
-                    });
-                    return { rxcui, ingredient: ingredient || cand.name || q };
-                })
-                .catch(() => ({ rxcui, ingredient: cand.name || q }));
-        })
-        .catch(() => null);
+    return withClinicalCache(`rxnorm:${q.toLowerCase()}`, () =>
+        fetchJsonWithTimeout(`https://rxnav.nlm.nih.gov/REST/approximateTerm.json?term=${encodeURIComponent(q)}&maxEntries=1`)
+            .then(data => {
+                const cand = data && data.approximateGroup && Array.isArray(data.approximateGroup.candidate)
+                    ? data.approximateGroup.candidate[0]
+                    : null;
+                if (!cand || !cand.rxcui) return null;
+                const rxcui = String(cand.rxcui);
+                return fetchJsonWithTimeout(`https://rxnav.nlm.nih.gov/REST/rxcui/${encodeURIComponent(rxcui)}/related.json?tty=IN`)
+                    .then(rel => {
+                        const groups = rel && rel.relatedGroup && Array.isArray(rel.relatedGroup.conceptGroup)
+                            ? rel.relatedGroup.conceptGroup
+                            : [];
+                        let ingredient = '';
+                        groups.forEach(g => {
+                            if (!ingredient && Array.isArray(g.conceptProperties) && g.conceptProperties[0]) {
+                                ingredient = g.conceptProperties[0].name || '';
+                            }
+                        });
+                        return { rxcui, ingredient: ingredient || cand.name || q };
+                    })
+                    .catch(() => ({ rxcui, ingredient: cand.name || q }));
+            })
+    );
 }
 
 function fetchOpenFdaLabel(term) {
     const q = String(term || '').trim();
     if (!q) return Promise.resolve(null);
     const searchExpr = `openfda.generic_name:"${q}"+openfda.brand_name:"${q}"`;
-    return fetch(`https://api.fda.gov/drug/label.json?search=${encodeURIComponent(searchExpr)}&limit=1`)
-        .then(r => (r.ok ? r.json() : null))
-        .then(data => {
-            const hit = data && Array.isArray(data.results) ? data.results[0] : null;
-            if (!hit) return null;
-            return {
-                indications: truncateClinicalText(hit.indications_and_usage || hit.purpose),
-                dosage: truncateClinicalText(hit.dosage_and_administration),
-                warnings: truncateClinicalText(hit.warnings || hit.boxed_warning || hit.storage_and_handling)
-            };
-        })
-        .catch(() => null);
+    return withClinicalCache(`fdalabel:${q.toLowerCase()}`, () =>
+        fetchJsonWithTimeout(`https://api.fda.gov/drug/label.json?search=${encodeURIComponent(searchExpr)}&limit=1`)
+            .then(data => {
+                const hit = data && Array.isArray(data.results) ? data.results[0] : null;
+                if (!hit) return null;
+                return {
+                    indications: truncateClinicalText(hit.indications_and_usage || hit.purpose),
+                    dosage: truncateClinicalText(hit.dosage_and_administration),
+                    warnings: truncateClinicalText(hit.warnings || hit.boxed_warning || hit.storage_and_handling)
+                };
+            })
+    );
 }
 
 function renderCounterPickupQrHtml(pickupCode) {
@@ -2453,45 +2487,43 @@ function toTitleCaseTerm(raw) {
 function fetchRxClassTherapeuticInfo(rxcui) {
     const id = String(rxcui || '').trim();
     if (!id) return Promise.resolve(null);
-    return fetch(`https://rxnav.nlm.nih.gov/REST/rxclass/class/byRxcui.json?rxcui=${encodeURIComponent(id)}`)
-        .then(r => (r.ok ? r.json() : null))
-        .then(data => {
-            const list = data && data.rxclassDrugInfoList && Array.isArray(data.rxclassDrugInfoList.rxclassDrugInfo)
-                ? data.rxclassDrugInfoList.rxclassDrugInfo
-                : [];
-            if (list.length === 0) return null;
-            const preferred = list.find(x => x.rxclassMinConceptItem && String(x.rxclassMinConceptItem.classType || '').startsWith('ATC'))
-                || list.find(x => x.rxclassMinConceptItem && x.rxclassMinConceptItem.classType === 'EPC')
-                || list[0];
-            const item = preferred && preferred.rxclassMinConceptItem;
-            if (!item || !item.className) return null;
-            const cType = String(item.classType || '').startsWith('ATC') ? 'WHO ATC' : (item.classType || 'RxClass');
-            return {
-                source: cType,
-                classId: item.classId || '',
-                className: item.className
-            };
-        })
-        .catch(() => null);
+    return withClinicalCache(`rxclass:${id}`, () =>
+        fetchJsonWithTimeout(`https://rxnav.nlm.nih.gov/REST/rxclass/class/byRxcui.json?rxcui=${encodeURIComponent(id)}`)
+            .then(data => {
+                const list = data && data.rxclassDrugInfoList && Array.isArray(data.rxclassDrugInfoList.rxclassDrugInfo)
+                    ? data.rxclassDrugInfoList.rxclassDrugInfo
+                    : [];
+                if (list.length === 0) return null;
+                const preferred = list.find(x => x.rxclassMinConceptItem && String(x.rxclassMinConceptItem.classType || '').startsWith('ATC'))
+                    || list.find(x => x.rxclassMinConceptItem && x.rxclassMinConceptItem.classType === 'EPC')
+                    || list[0];
+                const item = preferred && preferred.rxclassMinConceptItem;
+                if (!item || !item.className) return null;
+                const cType = String(item.classType || '').startsWith('ATC') ? 'WHO ATC' : (item.classType || 'RxClass');
+                return {
+                    source: cType,
+                    classId: item.classId || '',
+                    className: item.className
+                };
+            })
+    );
 }
 
 function fetchOpenFdaAdverseEvents(term) {
     const clean = cleanPrimaryChemicalName(term);
     if (!clean) return Promise.resolve([]);
-    const primaryUrl = `https://api.fda.gov/drug/event.json?search=${encodeURIComponent(`patient.drug.openfda.generic_name:"${clean}"`)}&count=patient.reaction.reactionmeddrapt.exact&limit=6`;
-    return fetch(primaryUrl)
-        .then(r => (r.ok ? r.json() : null))
-        .then(data => {
-            if (data && Array.isArray(data.results) && data.results.length > 0) {
-                return data.results.slice(0, 6).map(x => ({
-                    term: toTitleCaseTerm(x.term),
-                    count: Number(x.count || 0)
-                }));
-            }
-            const altUrl = `https://api.fda.gov/drug/event.json?search=${encodeURIComponent(`patient.drug.medicinalproduct:"${clean}"`)}&count=patient.reaction.reactionmeddrapt.exact&limit=6`;
-            return fetch(altUrl)
-                .then(r2 => (r2.ok ? r2.json() : null))
-                .then(d2 => {
+    return withClinicalCache(`faers:${clean.toLowerCase()}`, () => {
+        const primaryUrl = `https://api.fda.gov/drug/event.json?search=${encodeURIComponent(`patient.drug.openfda.generic_name:"${clean}"`)}&count=patient.reaction.reactionmeddrapt.exact&limit=6`;
+        return fetchJsonWithTimeout(primaryUrl)
+            .then(data => {
+                if (data && Array.isArray(data.results) && data.results.length > 0) {
+                    return data.results.slice(0, 6).map(x => ({
+                        term: toTitleCaseTerm(x.term),
+                        count: Number(x.count || 0)
+                    }));
+                }
+                const altUrl = `https://api.fda.gov/drug/event.json?search=${encodeURIComponent(`patient.drug.medicinalproduct:"${clean}"`)}&count=patient.reaction.reactionmeddrapt.exact&limit=6`;
+                return fetchJsonWithTimeout(altUrl).then(d2 => {
                     if (d2 && Array.isArray(d2.results) && d2.results.length > 0) {
                         return d2.results.slice(0, 6).map(x => ({
                             term: toTitleCaseTerm(x.term),
@@ -2501,80 +2533,80 @@ function fetchOpenFdaAdverseEvents(term) {
                     const fb = ADVERSE_FALLBACK_MAP[clean.toLowerCase()] || [];
                     return fb.map(t => ({ term: t, count: 0 }));
                 });
-        })
-        .catch(() => {
-            const fb = ADVERSE_FALLBACK_MAP[clean.toLowerCase()] || [];
-            return fb.map(t => ({ term: t, count: 0 }));
-        });
+            })
+            .catch(() => {
+                const fb = ADVERSE_FALLBACK_MAP[clean.toLowerCase()] || [];
+                return fb.map(t => ({ term: t, count: 0 }));
+            });
+    });
 }
 
 function fetchOpenFdaRecallStatus(term) {
     const clean = cleanPrimaryChemicalName(term);
     if (!clean) return Promise.resolve({ ongoingCount: 0, sample: null });
-    const expr = `openfda.generic_name:"${clean}"+AND+status:"Ongoing"`;
-    return fetch(`https://api.fda.gov/drug/enforcement.json?search=${encodeURIComponent(expr)}&limit=2`)
-        .then(r => {
-            if (r.status === 404) return { meta: { results: { total: 0 } }, results: [] };
-            return r.ok ? r.json() : null;
-        })
-        .then(data => {
-            if (!data || !Array.isArray(data.results) || data.results.length === 0) {
-                return { ongoingCount: 0, sample: null };
-            }
-            const total = (data.meta && data.meta.results && data.meta.results.total) || data.results.length;
-            const hit = data.results[0];
-            return {
-                ongoingCount: Number(total),
-                sample: {
-                    classification: hit.classification || 'Enforcement Notice',
-                    firm: hit.recalling_firm || '',
-                    reason: truncateClinicalText(hit.reason_for_recall || '', 150)
+    return withClinicalCache(`recall:${clean.toLowerCase()}`, () => {
+        const expr = `openfda.generic_name:"${clean}"+AND+status:"Ongoing"`;
+        return fetchJsonWithTimeout(`https://api.fda.gov/drug/enforcement.json?search=${encodeURIComponent(expr)}&limit=2`)
+            .then(data => {
+                if (!data || !Array.isArray(data.results) || data.results.length === 0) {
+                    return { ongoingCount: 0, sample: null };
                 }
-            };
-        })
-        .catch(() => ({ ongoingCount: 0, sample: null }));
+                const total = (data.meta && data.meta.results && data.meta.results.total) || data.results.length;
+                const hit = data.results[0];
+                return {
+                    ongoingCount: Number(total),
+                    sample: {
+                        classification: hit.classification || 'Enforcement Notice',
+                        firm: hit.recalling_firm || '',
+                        reason: truncateClinicalText(hit.reason_for_recall || '', 150)
+                    }
+                };
+            })
+            .catch(() => ({ ongoingCount: 0, sample: null }));
+    });
 }
 
 function fetchPubChemCompound(term) {
     const clean = cleanPrimaryChemicalName(term);
     if (!clean) return Promise.resolve(null);
-    const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(clean)}/property/MolecularFormula,MolecularWeight,IUPACName/JSON`;
-    return fetch(url)
-        .then(r => (r.ok ? r.json() : null))
-        .then(data => {
-            const prop = data && data.PropertyTable && Array.isArray(data.PropertyTable.Properties)
-                ? data.PropertyTable.Properties[0]
-                : null;
-            if (prop && prop.CID) {
+    return withClinicalCache(`pubchem:${clean.toLowerCase()}`, () => {
+        const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(clean)}/property/MolecularFormula,MolecularWeight,IUPACName/JSON`;
+        return fetchJsonWithTimeout(url)
+            .then(data => {
+                const prop = data && data.PropertyTable && Array.isArray(data.PropertyTable.Properties)
+                    ? data.PropertyTable.Properties[0]
+                    : null;
+                if (prop && prop.CID) {
+                    return {
+                        cid: prop.CID,
+                        formula: prop.MolecularFormula || '',
+                        weight: prop.MolecularWeight || '',
+                        iupac: prop.IUPACName || clean,
+                        imgUrl: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${encodeURIComponent(prop.CID)}/PNG?image_size=220x220`
+                    };
+                }
+                const fb = PUBCHEM_FALLBACK_MAP[clean.toLowerCase()];
+                if (!fb) return null;
                 return {
-                    cid: prop.CID,
-                    formula: prop.MolecularFormula || '',
-                    weight: prop.MolecularWeight || '',
-                    iupac: prop.IUPACName || clean,
-                    imgUrl: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${encodeURIComponent(prop.CID)}/PNG?image_size=220x220`
+                    cid: fb.cid,
+                    formula: fb.formula,
+                    weight: fb.weight,
+                    iupac: fb.iupac,
+                    imgUrl: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${fb.cid}/PNG?image_size=220x220`
                 };
-            }
-            const fb = PUBCHEM_FALLBACK_MAP[clean.toLowerCase()];
-            if (!fb) return null;
-            return {
-                cid: fb.cid,
-                formula: fb.formula,
-                weight: fb.weight,
-                iupac: fb.iupac,
-                imgUrl: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${fb.cid}/PNG?image_size=220x220`
-            };
-        })
-        .catch(() => {
-            const fb = PUBCHEM_FALLBACK_MAP[clean.toLowerCase()];
-            if (!fb) return null;
-            return {
-                cid: fb.cid,
-                formula: fb.formula,
-                weight: fb.weight,
-                iupac: fb.iupac,
-                imgUrl: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${fb.cid}/PNG?image_size=220x220`
-            };
-        });
+            })
+            .catch(() => {
+                const fb = PUBCHEM_FALLBACK_MAP[clean.toLowerCase()];
+                if (!fb) return null;
+                return {
+                    cid: fb.cid,
+                    formula: fb.formula,
+                    weight: fb.weight,
+                    iupac: fb.iupac,
+                    imgUrl: `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${fb.cid}/PNG?image_size=220x220`
+                };
+            });
+    });
 }
 
 function renderPubChemCardHtml(pubchem, labelName) {
